@@ -230,12 +230,14 @@ public static class SummonMath
         return math.normalize(math.mul(quaternion.AxisAngle(normal, angle * k), h));
     }
 
-    /// <summary>Eased turn of one frame: the remaining angle × (1 − exp(−dt/τ)), capped at maxTurnRate × dt (radians).
-    /// A large turn runs at the cap, the end of a turn eases out instead of stopping dead.</summary>
-    public static float EasedTurnRadians(float angle, float maxTurnRate, float smoothingTime, float deltaTime)
+    /// <summary>Eased turn budget of one frame (radians): the remaining angle × (1 − exp(−dt/τ)), floored at
+    /// minTurnRate × dt, capped at maxTurnRate × dt (the cap wins). A large turn runs at the cap, the end of a turn eases
+    /// out; the floor keeps a budget for what the angle does not measure (the caller's rotate-towards stops at its target,
+    /// so it never overshoots).</summary>
+    public static float EasedTurnRadians(float angle, float maxTurnRate, float minTurnRate, float smoothingTime, float deltaTime)
     {
         float k = smoothingTime > 1e-4f ? 1f - math.exp(-deltaTime / smoothingTime) : 1f;
-        return math.min(maxTurnRate * deltaTime, math.abs(angle) * k);
+        return math.min(maxTurnRate * deltaTime, math.max(minTurnRate * deltaTime, math.abs(angle) * k));
     }
 
     /// <summary>Own drift of a pet around its place: radial amplitude A, tangential A/2, two sines at f and 1.37 f;

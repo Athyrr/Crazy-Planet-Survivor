@@ -41,11 +41,17 @@ public partial struct SummonMovementSystem : ISystem
     private const float SpreadKeepFraction = 0.6f;
     // Turn easing (s): each frame turns by the remaining angle × (1 − exp(−dt/τ)), capped at MaxTurnRateDeg × dt.
     private const float TurnSmoothingTime = 0.12f;
+    // Turn floor (°/s): the eased angle is measured on the sphere's normal, the turn aims at the terrain's; this keeps a
+    // budget for the slope tilt once the yaw has converged.
+    private const float TurnMinRateDeg = 90f;
     // Teleport: candidate places of a pet's group = slots 0 .. max Slot of the group + this many.
     private const int TeleportSparePlaces = 4;
     // Hard separation between pets aims this far beyond RepulsionRadiusPet (u), so the ground snap and the residual
     // closing-in of one frame never leave a pair just inside the radius.
     private const float PetSeparationSkin = 0.05f;
+    // The desired velocity loses its approach toward a pet within separation + this band (u): parked at the separation,
+    // where the soft repulsion is already zero, the ramp would otherwise re-accelerate the pair into contact each frame.
+    private const float PetApproachBand = 0.3f;
 
     private ComponentLookup<LocalToWorld> _ltwLookup;
     private ComponentLookup<LocalTransform> _transformLookup;
@@ -537,9 +543,9 @@ public partial struct SummonMovementSystem : ISystem
 
             // Hard separation from the owner's other pets (snapshot positions): each member of an overlapping pair moves
             // itself by half the overlap and stops closing in, so no goal can hold two pets inside the radius. Turrets
-            // and the owner keep the soft repulsion only. The approach is stripped from the desired velocity too, so the
-            // ramp never re-accelerates toward an overlapping pet (a residual of random direction near the facing
-            // threshold would flip the pet's facing every frame).
+            // and the owner keep the soft repulsion only. The approach is stripped from the desired velocity within a
+            // wider band (separation + PetApproachBand), so the ramp never re-accelerates toward a pet in or near contact
+            // (a residual of random direction near the facing threshold would flip the pet's facing every frame).
             float3 push = float3.zero;
             float separation = sb.RepulsionRadiusPet + PetSeparationSkin;
             for (int i = order.GroupStart; i < order.GroupEnd; i++)
@@ -547,9 +553,10 @@ public partial struct SummonMovementSystem : ISystem
                 var m = Members[i];
                 if (m.Entity == self || m.Mobility != ESummonMobility.Follow)
                     continue;
-                push += SummonMath.SeparationPush(p, m.Position, n, separation,
-                    SummonMath.PairTieBreak(self.Index, m.Entity.Index), out float3 away);
-                desired = SummonMath.WithoutApproach(desired, away);
+                uint tieBreak = SummonMath.PairTieBreak(self.Index, m.Entity.Index);
+                push += SummonMath.SeparationPush(p, m.Position, n, separation, tieBreak, out _);
+                SummonMath.SeparationPush(p, m.Position, n, separation + PetApproachBand, tieBreak, out float3 bandAway);
+                desired = SummonMath.WithoutApproach(desired, bandAway);
             }
 
             follow.Velocity = SurfaceSteering.RampVelocity(follow.Velocity, n, desired, sb.Acceleration * returnBoost, DeltaTime);
@@ -568,11 +575,12 @@ public partial struct SummonMovementSystem : ISystem
             float3 restFace = order.HasTarget && math.lengthsq(toGoal) > 1e-4f ? toGoal : EmitterMath.TangentReference(n, order.Heading);
             float3 face = SurfaceSteering.FaceDirection(follow.Velocity, FacingSpeedThreshold, restFace);
 
-            // Eased turn: the angle to the full target rotation (yaw toward face plus the tilt onto the surface), so the
-            // pet keeps standing on the sphere while the yaw has converged.
+            // Eased turn: the angle to the full target rotation (yaw toward face plus the sphere's tilt), so the pet keeps
+            // standing on the sphere while the yaw has converged; the floor covers the terrain slope the angle misses.
             quaternion faceRotation = quaternion.LookRotationSafe(face, n);
             float turnAngle = 2f * math.acos(math.saturate(math.abs(math.dot(transform.Rotation.value, faceRotation.value))));
-            float maxTurn = SummonMath.EasedTurnRadians(turnAngle, math.radians(sb.MaxTurnRateDeg), TurnSmoothingTime, DeltaTime);
+            float maxTurn = SummonMath.EasedTurnRadians(turnAngle, math.radians(sb.MaxTurnRateDeg), math.radians(TurnMinRateDeg),
+                TurnSmoothingTime, DeltaTime);
 
             SurfaceSteering.SnapToGroundAndTurn(ref transform, in CollisionWorld, p + follow.Velocity * DeltaTime + push, n, face,
                 maxTurn, DeltaTime);
