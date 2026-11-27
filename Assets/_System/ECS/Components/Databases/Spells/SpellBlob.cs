@@ -49,6 +49,20 @@ public struct SummonBlob
     // TeleportDistanceFactor × LeashRadius (0 = never).
     public float ReturnSpeedMultiplier;
     public float TeleportDistanceFactor;
+    // Pack of Follow pets: arc places behind the owner, drift, repulsion (pet / turret / owner), heading lag,
+    // formation catch-up, Spread detour.
+    public float ArcRadius;
+    public float SlotSpacing;
+    public float RowDistance;
+    public float DriftAmplitude;
+    public float DriftFrequency;
+    public float RepulsionRadiusPet;
+    public float RepulsionRadiusTurret;
+    public float RepulsionRadiusOwner;
+    public float RepulsionStrength;
+    public float HeadingSmoothingTime;
+    public float FormationCatchUpMultiplier;
+    public float SpreadDetour;
 }
 
 public struct SpellBlob

@@ -249,6 +249,18 @@ public class SpellsDatabaseAuthoring : MonoBehaviour
             blob.MaxTurnRateDeg = summon.MaxTurnRateDeg;
             blob.ReturnSpeedMultiplier = summon.ReturnSpeedMultiplier;
             blob.TeleportDistanceFactor = summon.TeleportDistanceFactor;
+            blob.ArcRadius = summon.ArcRadius;
+            blob.SlotSpacing = summon.SlotSpacing;
+            blob.RowDistance = summon.RowDistance;
+            blob.DriftAmplitude = summon.DriftAmplitude;
+            blob.DriftFrequency = summon.DriftFrequency;
+            blob.RepulsionRadiusPet = summon.RepulsionRadiusPet;
+            blob.RepulsionRadiusTurret = summon.RepulsionRadiusTurret;
+            blob.RepulsionRadiusOwner = summon.RepulsionRadiusOwner;
+            blob.RepulsionStrength = summon.RepulsionStrength;
+            blob.HeadingSmoothingTime = summon.HeadingSmoothingTime;
+            blob.FormationCatchUpMultiplier = summon.FormationCatchUpMultiplier;
+            blob.SpreadDetour = summon.SpreadDetour;
         }
     }
 }

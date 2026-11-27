@@ -24,9 +24,12 @@ public class SummonSO : EntityDefinitionSO
 
     [SerializeField, HideInInspector] private ESummonArchetype _appliedArchetype = ESummonArchetype.Turret;
 
-    [Header("Axes — coded: Fixed / Follow, Cast, Nearest, Relocate / Permanent, no aggro")]
+    [Header("Axes — coded: Fixed / Follow, Cast, Nearest / Spread, Relocate / Permanent, no aggro")]
     public ESummonMobility Mobility = ESummonMobility.Fixed;
     public ESummonOffense Offense = ESummonOffense.Cast;
+    [Tooltip("Follow: rule picking the pet's movement target. Spread = prefer an enemy no sibling pet targets yet, " +
+             "else share the nearest taken one. Nearest = nearest hostile to the pet. The hit keeps its own rule " +
+             "(NearestTarget at cast).")]
     public ESummonTargeting Targeting = ESummonTargeting.Nearest;
     public ESummonEndOfLife EndOfLife = ESummonEndOfLife.Relocate;
     [Tooltip("Modelled only: aggro comes with the summon-aggro slice.")]
@@ -54,10 +57,11 @@ public class SummonSO : EntityDefinitionSO
     public SpellSO[] AttackSpells = new SpellSO[0];
 
     [Header("Placement")]
-    [Tooltip("Ring around the owner where agents appear / relocate (never on the owner).")]
+    [Tooltip("Fixed (turrets): ring around the owner where agents appear / relocate (never on the owner). Follow pets " +
+             "use the Pack fields below.")]
     [Min(0.5f)] public float RingMinRadius = 2.5f;
     [Min(0.5f)] public float RingMaxRadius = 4f;
-    [Tooltip("Follow: beyond this arc distance the agent returns to its owner until ~50 % of it.")]
+    [Tooltip("Follow: beyond this arc distance the agent returns to its pack place until ~50 % of it.")]
     [Min(1f)] public float LeashRadius = 12f;
 
     [Header("Movement (Follow)")]
@@ -67,9 +71,36 @@ public class SummonSO : EntityDefinitionSO
     public float MaxTurnRateDeg = 540f;
     [Tooltip("Follow: speed and acceleration multiplier while returning to the owner (beyond the leash). 1 = unchanged.")]
     [Min(0.1f)] public float ReturnSpeedMultiplier = 1f;
-    [Tooltip("Follow: beyond TeleportDistanceFactor × LeashRadius (arc distance) the agent teleports to a free point of " +
-             "the ring around its owner. 0 = never.")]
+    [Tooltip("Follow: beyond TeleportDistanceFactor × LeashRadius (arc distance) the agent teleports to its own pack " +
+             "place, or the nearest free one. 0 = never.")]
     [Min(0f)] public float TeleportDistanceFactor = 0f;
+
+    [Header("Pack (Follow)")]
+    [Tooltip("Radius of the first row of the pack arc behind the owner (u).")]
+    [Min(0.5f)] public float ArcRadius = 5f;
+    [Tooltip("Arc length between two neighbouring places of a row (u), constant whatever the pack size. A row holds at " +
+             "most 180° behind the owner; the next pets open a further row.")]
+    [Min(0.5f)] public float SlotSpacing = 3.2f;
+    [Tooltip("Extra radius of each further row (u).")]
+    [Min(0.5f)] public float RowDistance = 3.5f;
+    [Tooltip("Own drift around the place: radial amplitude (u); tangential amplitude = half of it.")]
+    [Min(0f)] public float DriftAmplitude = 0.5f;
+    [Tooltip("Drift frequency (Hz), ±25 % per pet.")]
+    [Min(0f)] public float DriftFrequency = 0.15f;
+    [Tooltip("Repulsion radius from the owner's other pets (u). Keep it below SlotSpacing.")]
+    [Min(0f)] public float RepulsionRadiusPet = 2.4f;
+    [Tooltip("Repulsion radius from the owner's turrets (u).")]
+    [Min(0f)] public float RepulsionRadiusTurret = 2.5f;
+    [Tooltip("Repulsion radius from the owner (u). Keep it below ArcRadius − DriftAmplitude.")]
+    [Min(0f)] public float RepulsionRadiusOwner = 3f;
+    [Tooltip("Repulsion speed at contact (u/s), linear falloff to 0 at the radius. Never applied to enemies.")]
+    [Min(0f)] public float RepulsionStrength = 6f;
+    [Tooltip("Lag of the pack arc behind the owner's facing (time constant, s).")]
+    [Min(0.01f)] public float HeadingSmoothingTime = 0.6f;
+    [Tooltip("Out of combat, a pet following its place may run up to this × the owner's move speed (never below its own).")]
+    [Min(0f)] public float FormationCatchUpMultiplier = 1.2f;
+    [Tooltip("Spread targeting: a free enemy is preferred only within (distance to the nearest taken target + SpreadDetour) (u).")]
+    [Min(0f)] public float SpreadDetour = 6f;
 
     /// <summary>Pre-fills the axes from the archetype (Turret = Fixed/Relocate, Pet = Follow/Permanent).</summary>
     public void ApplyArchetypePreset()
@@ -81,7 +112,7 @@ public class SummonSO : EntityDefinitionSO
                 EndOfLife = ESummonEndOfLife.Relocate; TakesAggro = false;
                 break;
             case ESummonArchetype.Pet:
-                Mobility = ESummonMobility.Follow; Offense = ESummonOffense.Cast; Targeting = ESummonTargeting.Nearest;
+                Mobility = ESummonMobility.Follow; Offense = ESummonOffense.Cast; Targeting = ESummonTargeting.Spread;
                 EndOfLife = ESummonEndOfLife.Permanent; TakesAggro = false;
                 break;
         }
@@ -129,8 +160,12 @@ public class SummonSO : EntityDefinitionSO
             warnings.Add($"{name}: Mobility {Mobility} is modelled but not coded (Fixed / Follow only).");
         if (Offense != ESummonOffense.Cast)
             warnings.Add($"{name}: Offense {Offense} is modelled but not coded (Cast only).");
-        if (Targeting != ESummonTargeting.Nearest)
-            warnings.Add($"{name}: Targeting {Targeting} is modelled but not coded (Nearest only).");
+        if (Targeting != ESummonTargeting.Nearest && Targeting != ESummonTargeting.Spread)
+            warnings.Add($"{name}: Targeting {Targeting} is modelled but not coded (Nearest / Spread only).");
+        if (Mobility == ESummonMobility.Follow && RepulsionRadiusPet >= SlotSpacing)
+            warnings.Add($"{name}: RepulsionRadiusPet >= SlotSpacing — neighbouring pack places repel each other at rest.");
+        if (Mobility == ESummonMobility.Follow && RepulsionRadiusOwner >= ArcRadius - DriftAmplitude)
+            warnings.Add($"{name}: RepulsionRadiusOwner >= ArcRadius - DriftAmplitude — the owner pushes the first row off its places.");
         if (EndOfLife == ESummonEndOfLife.DeathCooldown)
             warnings.Add($"{name}: EndOfLife DeathCooldown is modelled but not coded (slice summon-aggro).");
         if (TakesAggro)
