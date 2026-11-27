@@ -32,6 +32,9 @@ public partial struct SummonMovementSystem : ISystem
     private const float FacingSpeedThreshold = 0.5f;
     // Proportional arrival on the drifting place: full speed beyond this distance (u). Creature-sized, not planet-sized.
     private const float ArrivalSlowRadius = 2f;
+    // Spread rule: candidate targets within LeashRadius × this fraction of the OWNER, not of the pet, so the spread
+    // never feeds a combat ↔ leash back-and-forth.
+    private const float SpreadCandidateFraction = 0.5f;
 
     private ComponentLookup<LocalToWorld> _ltwLookup;
     private ComponentLookup<LocalTransform> _transformLookup;
@@ -270,11 +273,13 @@ public partial struct SummonMovementSystem : ISystem
             }
         }
 
-        /// <summary>Movement target of each Follow pet, by the rule of its SummonSO. Returning or teleporting
-        /// pets get none: they head for their place.</summary>
+        /// <summary>Movement target of each Follow pet, by the rule of its SummonSO: the extension point. A rule only
+        /// yields a target and an approach distance; formation, repulsion and teleport stay common. Returning or
+        /// teleporting pets get none: they head for their place.</summary>
         private void PlanTargets(int start, int end)
         {
             ref var db = ref SpellDb.Value.Spells;
+            var spreadPets = new NativeList<int>(end - start, Allocator.Temp);
             for (int i = start; i < end; i++)
             {
                 var m = Members[i];
@@ -285,15 +290,107 @@ public partial struct SummonMovementSystem : ISystem
                 if (range <= 0f)
                     continue;
                 ref var sb = ref db[m.DbIndex].Summon;
-                if (NearestHostile(m.Position, sb.LeashRadius, HostileLayersOf(m.Entity), out Entity target, out float3 targetPos))
+                switch (sb.Targeting)
                 {
-                    order.HasTarget = true;
-                    order.Target = target;
-                    order.TargetPos = targetPos;
-                    order.StopDistance = range * ApproachRangeFraction;
-                    Orders[m.Entity] = order;
+                    case ESummonTargeting.Spread:
+                        spreadPets.Add(i);
+                        break;
+                    default: // Nearest; OwnerTarget / None fall back to it (SummonSO.CollectWarnings warns)
+                        if (NearestHostile(m.Position, sb.LeashRadius, HostileLayersOf(m.Entity), out Entity target, out float3 targetPos))
+                        {
+                            order.HasTarget = true;
+                            order.Target = target;
+                            order.TargetPos = targetPos;
+                            order.StopDistance = range * ApproachRangeFraction;
+                            Orders[m.Entity] = order;
+                        }
+                        break;
                 }
             }
+            if (spreadPets.Length > 0)
+                PlanSpread(spreadPets.AsArray());
+            spreadPets.Dispose();
+        }
+
+        /// <summary>Spread rule (wolf) for one owner's Spread pets, in (DbIndex, Slot) order: candidates around the
+        /// OWNER (one overlap, deduplicated, alive, sorted by Entity for deterministic ties), each pet seeing only those
+        /// within its own LeashRadius × SpreadCandidateFraction of the owner; SummonMath.AssignSpreadTargets keeps last
+        /// frame's target while valid, then prefers a free enemy within the detour, else shares.</summary>
+        private void PlanSpread(NativeArray<int> pets)
+        {
+            ref var db = ref SpellDb.Value.Spells;
+            var first = Members[pets[0]];
+            float3 ownerPos = Orders[first.Entity].OwnerPos;
+            float maxRadius = 0f;
+            for (int k = 0; k < pets.Length; k++)
+                maxRadius = math.max(maxRadius, db[Members[pets[k]].DbIndex].Summon.LeashRadius * SpreadCandidateFraction);
+
+            var hits = new NativeList<DistanceHit>(32, Allocator.Temp);
+            // A chord is never longer than its arc: the sphere holds every enemy within that arc distance of the owner.
+            CollisionWorld.OverlapSphere(ownerPos, maxRadius, ref hits,
+                new CollisionFilter { BelongsTo = CollisionLayers.Raycast, CollidesWith = HostileLayersOf(first.Entity) });
+            var seen = new NativeHashSet<Entity>(math.max(1, hits.Length), Allocator.Temp);
+            var candidates = new NativeList<Entity>(math.max(1, hits.Length), Allocator.Temp);
+            for (int h = 0; h < hits.Length; h++)
+            {
+                Entity e = hits[h].Entity;
+                if (!seen.Add(e))
+                    continue; // a target may span several colliders
+                if (DestroyLookup.HasComponent(e) && DestroyLookup.IsComponentEnabled(e))
+                    continue;
+                if (!LtwLookup.HasComponent(e))
+                    continue;
+                candidates.Add(e);
+            }
+            candidates.Sort();
+
+            int c = candidates.Length;
+            var positions = new NativeArray<float3>(math.max(1, c), Allocator.Temp);
+            for (int j = 0; j < c; j++)
+                positions[j] = LtwLookup[candidates[j]].Position;
+            var distances = new NativeArray<float>(math.max(1, pets.Length * c), Allocator.Temp);
+            var previous = new NativeArray<int>(pets.Length, Allocator.Temp);
+            var detours = new NativeArray<float>(pets.Length, Allocator.Temp);
+            var result = new NativeArray<int>(pets.Length, Allocator.Temp);
+            for (int k = 0; k < pets.Length; k++)
+            {
+                var m = Members[pets[k]];
+                ref var sb = ref db[m.DbIndex].Summon;
+                float reach = sb.LeashRadius * SpreadCandidateFraction;
+                Entity prev = FollowLookup.TryGetComponent(m.Entity, out var follow) ? follow.Target : Entity.Null;
+                detours[k] = sb.SpreadDetour;
+                previous[k] = -1;
+                for (int j = 0; j < c; j++)
+                {
+                    bool inReach = SummonMath.ArcDistance(ownerPos, positions[j], PlanetCenter) <= reach;
+                    distances[k * c + j] = inReach ? SummonMath.ArcDistance(m.Position, positions[j], PlanetCenter) : SummonMath.Unreachable;
+                    if (candidates[j] == prev)
+                        previous[k] = j;
+                }
+            }
+            SummonMath.AssignSpreadTargets(distances, pets.Length, c, previous, detours, result);
+
+            for (int k = 0; k < pets.Length; k++)
+            {
+                if (result[k] < 0)
+                    continue;
+                var m = Members[pets[k]];
+                var order = Orders[m.Entity];
+                order.HasTarget = true;
+                order.Target = candidates[result[k]];
+                order.TargetPos = positions[result[k]];
+                order.StopDistance = FirstRange(m.Entity) * ApproachRangeFraction;
+                Orders[m.Entity] = order;
+            }
+
+            result.Dispose();
+            detours.Dispose();
+            previous.Dispose();
+            distances.Dispose();
+            positions.Dispose();
+            candidates.Dispose();
+            seen.Dispose();
+            hits.Dispose();
         }
 
         private float FirstRange(Entity pet)
