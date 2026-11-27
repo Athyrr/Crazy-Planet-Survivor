@@ -14,7 +14,7 @@ using Unity.Transforms;
 ///   • FollowJob (IJobEntity, parallel): applies its order — teleport, or steering toward the target (combat, own speed)
 ///     or the place (formation, catch-up up to FormationCatchUpMultiplier × the owner's speed), plus the soft repulsion
 ///     from the owner's other pets, its turrets and the owner itself, through RampVelocity on its own budget, and a hard
-///     positional separation from the owner's other pets (half the overlap each).
+///     positional separation from the owner's other pets (half the overlap each), then an eased turn toward its facing.
 /// Every input of FollowJob is a snapshot: the result does not depend on thread order. Reads the owner's LocalToWorld
 /// (last frame's, no alias with the LocalTransform it writes). Runs before EmitterAnchorSystem so BeamAimSystem /
 /// attached emitters see the pet's new position.
@@ -36,6 +36,11 @@ public partial struct SummonMovementSystem : ISystem
     // Spread rule: candidate targets within LeashRadius × this fraction of the OWNER, not of the pet, so the spread
     // never feeds a combat ↔ leash back-and-forth.
     private const float SpreadCandidateFraction = 0.5f;
+    // Spread hysteresis: last frame's target stays reachable up to LeashRadius × this fraction of the owner, so a target
+    // hovering at the candidate radius never toggles the pet between it and its place.
+    private const float SpreadKeepFraction = 0.6f;
+    // Turn easing (s): each frame turns by the remaining angle × (1 − exp(−dt/τ)), capped at MaxTurnRateDeg × dt.
+    private const float TurnSmoothingTime = 0.12f;
     // Teleport: candidate places of a pet's group = slots 0 .. max Slot of the group + this many.
     private const int TeleportSparePlaces = 4;
     // Hard separation between pets aims this far beyond RepulsionRadiusPet (u), so the ground snap and the residual
@@ -346,16 +351,18 @@ public partial struct SummonMovementSystem : ISystem
 
         /// <summary>Spread rule (wolf) for one owner's Spread pets, in (DbIndex, Slot) order: candidates around the
         /// OWNER (one overlap, deduplicated, alive, sorted by Entity for deterministic ties), each pet seeing only those
-        /// within its own LeashRadius × SpreadCandidateFraction of the owner; SummonMath.AssignSpreadTargets keeps last
-        /// frame's target while valid, then prefers a free enemy within the detour, else shares.</summary>
+        /// within its own LeashRadius × SpreadCandidateFraction of the owner, or × SpreadKeepFraction for its last frame's
+        /// target (hysteresis); SummonMath.AssignSpreadTargets keeps last frame's target while valid, then prefers a free
+        /// enemy within the detour, else shares.</summary>
         private void PlanSpread(NativeArray<int> pets)
         {
             ref var db = ref SpellDb.Value.Spells;
             var first = Members[pets[0]];
             float3 ownerPos = Orders[first.Entity].OwnerPos;
             float maxRadius = 0f;
+            float reachFraction = math.max(SpreadCandidateFraction, SpreadKeepFraction);
             for (int k = 0; k < pets.Length; k++)
-                maxRadius = math.max(maxRadius, db[Members[pets[k]].DbIndex].Summon.LeashRadius * SpreadCandidateFraction);
+                maxRadius = math.max(maxRadius, db[Members[pets[k]].DbIndex].Summon.LeashRadius * reachFraction);
 
             var hits = new NativeList<DistanceHit>(32, Allocator.Temp);
             // A chord is never longer than its arc: the sphere holds every enemy within that arc distance of the owner.
@@ -389,14 +396,16 @@ public partial struct SummonMovementSystem : ISystem
                 var m = Members[pets[k]];
                 ref var sb = ref db[m.DbIndex].Summon;
                 float reach = sb.LeashRadius * SpreadCandidateFraction;
+                float keepReach = sb.LeashRadius * SpreadKeepFraction;
                 Entity prev = FollowLookup.TryGetComponent(m.Entity, out var follow) ? follow.Target : Entity.Null;
                 detours[k] = sb.SpreadDetour;
                 previous[k] = -1;
                 for (int j = 0; j < c; j++)
                 {
-                    bool inReach = SummonMath.ArcDistance(ownerPos, positions[j], PlanetCenter) <= reach;
+                    bool isPrev = candidates[j] == prev;
+                    bool inReach = SummonMath.ArcDistance(ownerPos, positions[j], PlanetCenter) <= (isPrev ? keepReach : reach);
                     distances[k * c + j] = inReach ? SummonMath.ArcDistance(m.Position, positions[j], PlanetCenter) : SummonMath.Unreachable;
-                    if (candidates[j] == prev)
+                    if (isPrev)
                         previous[k] = j;
                 }
             }
@@ -526,11 +535,11 @@ public partial struct SummonMovementSystem : ISystem
                 repulsion *= sb.RepulsionStrength / repulsionSpeed;
             desired += repulsion;
 
-            follow.Velocity = SurfaceSteering.RampVelocity(follow.Velocity, n, desired, sb.Acceleration * returnBoost, DeltaTime);
-
             // Hard separation from the owner's other pets (snapshot positions): each member of an overlapping pair moves
             // itself by half the overlap and stops closing in, so no goal can hold two pets inside the radius. Turrets
-            // and the owner keep the soft repulsion only.
+            // and the owner keep the soft repulsion only. The approach is stripped from the desired velocity too, so the
+            // ramp never re-accelerates toward an overlapping pet (a residual of random direction near the facing
+            // threshold would flip the pet's facing every frame).
             float3 push = float3.zero;
             float separation = sb.RepulsionRadiusPet + PetSeparationSkin;
             for (int i = order.GroupStart; i < order.GroupEnd; i++)
@@ -540,14 +549,33 @@ public partial struct SummonMovementSystem : ISystem
                     continue;
                 push += SummonMath.SeparationPush(p, m.Position, n, separation,
                     SummonMath.PairTieBreak(self.Index, m.Entity.Index), out float3 away);
+                desired = SummonMath.WithoutApproach(desired, away);
+            }
+
+            follow.Velocity = SurfaceSteering.RampVelocity(follow.Velocity, n, desired, sb.Acceleration * returnBoost, DeltaTime);
+
+            // The carried velocity may still close in on an overlapping pet: strip it after the ramp as well.
+            for (int i = order.GroupStart; i < order.GroupEnd; i++)
+            {
+                var m = Members[i];
+                if (m.Entity == self || m.Mobility != ESummonMobility.Follow)
+                    continue;
+                SummonMath.SeparationPush(p, m.Position, n, separation,
+                    SummonMath.PairTieBreak(self.Index, m.Entity.Index), out float3 away);
                 follow.Velocity = SummonMath.WithoutApproach(follow.Velocity, away);
             }
 
             float3 restFace = order.HasTarget && math.lengthsq(toGoal) > 1e-4f ? toGoal : EmitterMath.TangentReference(n, order.Heading);
             float3 face = SurfaceSteering.FaceDirection(follow.Velocity, FacingSpeedThreshold, restFace);
 
+            // Eased turn: the angle to the full target rotation (yaw toward face plus the tilt onto the surface), so the
+            // pet keeps standing on the sphere while the yaw has converged.
+            quaternion faceRotation = quaternion.LookRotationSafe(face, n);
+            float turnAngle = 2f * math.acos(math.saturate(math.abs(math.dot(transform.Rotation.value, faceRotation.value))));
+            float maxTurn = SummonMath.EasedTurnRadians(turnAngle, math.radians(sb.MaxTurnRateDeg), TurnSmoothingTime, DeltaTime);
+
             SurfaceSteering.SnapToGroundAndTurn(ref transform, in CollisionWorld, p + follow.Velocity * DeltaTime + push, n, face,
-                math.radians(sb.MaxTurnRateDeg) * DeltaTime, DeltaTime);
+                maxTurn, DeltaTime);
         }
     }
 }
