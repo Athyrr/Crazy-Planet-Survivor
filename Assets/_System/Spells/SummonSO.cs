@@ -69,7 +69,7 @@ public class SummonSO : EntityDefinitionSO
     public float Acceleration = 40f;
     [Tooltip("Turn rate cap (°/s).")]
     public float MaxTurnRateDeg = 540f;
-    [Tooltip("Follow: speed and acceleration multiplier while returning to the owner (beyond the leash). 1 = unchanged.")]
+    [Tooltip("Follow: speed and acceleration multiplier while returning to its pack place (beyond the leash). 1 = unchanged.")]
     [Min(0.1f)] public float ReturnSpeedMultiplier = 1f;
     [Tooltip("Follow: beyond TeleportDistanceFactor × LeashRadius (arc distance) the agent teleports to its own pack " +
              "place, or the nearest free one. 0 = never.")]
