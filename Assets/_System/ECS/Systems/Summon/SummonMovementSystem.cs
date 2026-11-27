@@ -35,6 +35,8 @@ public partial struct SummonMovementSystem : ISystem
     // Spread rule: candidate targets within LeashRadius × this fraction of the OWNER, not of the pet, so the spread
     // never feeds a combat ↔ leash back-and-forth.
     private const float SpreadCandidateFraction = 0.5f;
+    // Teleport: candidate places of a pet's group = slots 0 .. max Slot of the group + this many.
+    private const int TeleportSparePlaces = 4;
 
     private ComponentLookup<LocalToWorld> _ltwLookup;
     private ComponentLookup<LocalTransform> _transformLookup;
@@ -249,11 +251,15 @@ public partial struct SummonMovementSystem : ISystem
             }
         }
 
-        /// <summary>Leash teleport to the pet's own pack place; the destination is written back into the
-        /// snapshot.</summary>
+        /// <summary>Leash teleports of one owner, sequential in (DbIndex, Slot) order: own pack place, or the free place
+        /// nearest to it (no other live agent of the owner within RepulsionRadiusPet). Each destination is written back
+        /// into the snapshot before the next pet is handled, so two teleports of the same frame never land on the same
+        /// place (hence never on the same angle).</summary>
         private void PlanTeleports(int start, int end)
         {
             ref var db = ref SpellDb.Value.Spells;
+            var places = new NativeList<float3>(16, Allocator.Temp);
+            var occupants = new NativeList<float3>(16, Allocator.Temp);
             for (int i = start; i < end; i++)
             {
                 var m = Members[i];
@@ -263,14 +269,36 @@ public partial struct SummonMovementSystem : ISystem
                 float distanceToOwner = SummonMath.ArcDistance(m.Position, order.OwnerPos, PlanetCenter);
                 if (!SummonMath.ShouldTeleport(distanceToOwner, sb.LeashRadius, sb.TeleportDistanceFactor))
                     continue;
+
+                int maxSlot = m.Slot;
+                for (int j = start; j < end; j++)
+                    if (Members[j].DbIndex == m.DbIndex)
+                        maxSlot = math.max(maxSlot, Members[j].Slot);
+                places.Clear();
+                for (int s = 0; s <= maxSlot + TeleportSparePlaces; s++)
+                    places.Add(SummonMath.OnOwnerSphere(order.OwnerPos, PlanetCenter, SummonMath.PackPlaceOffset(s,
+                        order.OwnerNormal, order.Heading, sb.ArcRadius, sb.SlotSpacing, sb.RowDistance)));
+                occupants.Clear();
+                for (int j = start; j < end; j++)
+                {
+                    if (j == i)
+                        continue;
+                    Entity other = Members[j].Entity;
+                    if (DestroyLookup.HasComponent(other) && DestroyLookup.IsComponentEnabled(other))
+                        continue; // dying this frame: its place is free
+                    occupants.Add(Members[j].Position);
+                }
+                int place = SummonMath.FreePlaceIndex(places.AsArray(), m.Slot, occupants.AsArray(), sb.RepulsionRadiusPet);
+
                 order.Teleport = true;
-                order.TeleportPos = SummonMath.OnOwnerSphere(order.OwnerPos, PlanetCenter, SummonMath.PackPlaceOffset(m.Slot,
-                    order.OwnerNormal, order.Heading, sb.ArcRadius, sb.SlotSpacing, sb.RowDistance));
+                order.TeleportPos = places[place];
                 order.Returning = false;
                 Orders[m.Entity] = order;
-                m.Position = order.TeleportPos;
+                m.Position = places[place];
                 Members[i] = m;
             }
+            places.Dispose();
+            occupants.Dispose();
         }
 
         /// <summary>Movement target of each Follow pet, by the rule of its SummonSO: the extension point. A rule only
