@@ -7,7 +7,8 @@ using Unity.Transforms;
 
 /// <summary>
 /// Keeps, for each Summon spell equipped by a Player, exactly FinalAmount agents alive (spec allegeance-summon §3):
-/// spawns the missing slots at a free position of the ring around the owner (never on it), removes the surplus and the
+/// spawns the missing slots — a Fixed agent at a free position of the ring around the owner (never on it), a Follow pet
+/// at its own pack place behind it — removes the surplus and the
 /// groups whose spell is gone, relocates a Relocate agent at once when it reaches ExpiresAt. Work only happens on frames
 /// where an owner recomputed its stats (Amount, spell added / removed), an agent's owner is gone, or an agent expired —
 /// otherwise one read-only scan of Summon, no sync point. A recalculation seen outside Running (upgrade pick = pause,
@@ -176,12 +177,30 @@ public partial struct SummonReconcileSystem : ISystem
                     if (HasSlot(ref state, in kept, dbIndex, slot))
                         continue;
 
-                    float angle = SummonMath.FreeRingAngle(occupied.AsArray());
-                    float radius = math.lerp(sb.RingMinRadius, sb.RingMaxRadius, rng.NextFloat());
-                    occupied.Add(angle);
-
                     Entity agent = ecb.Instantiate(prefab);
-                    ecb.SetComponent(agent, PlaceOnRing(ownerPos, n, reference, angle, radius, in planet, ref collisionWorld, scale));
+                    LocalTransform placed;
+                    if (sb.Mobility == ESummonMobility.Follow)
+                    {
+                        // Pet: its own pack place behind the owner, facing the pack heading of its siblings, the
+                        // owner's facing for the first one.
+                        float3 heading = TryGetSiblingHeading(ref state, in kept, dbIndex, out var siblingHeading)
+                            ? EmitterMath.TangentReference(n, siblingHeading)
+                            : reference;
+                        float3 offset = SummonMath.PackPlaceOffset(slot, n, heading, sb.ArcRadius, sb.SlotSpacing, sb.RowDistance);
+                        placed = PlaceAt(SummonMath.OnOwnerSphere(ownerPos, planet.Center, offset), ownerPos, n, heading,
+                            in planet, ref collisionWorld, scale);
+                        ecb.SetComponent(agent, new SummonFollow { Heading = heading });
+                    }
+                    else
+                    {
+                        float angle = SummonMath.FreeRingAngle(occupied.AsArray());
+                        float radius = math.lerp(sb.RingMinRadius, sb.RingMaxRadius, rng.NextFloat());
+                        placed = PlaceOnRing(ownerPos, n, reference, angle, radius, in planet, ref collisionWorld, scale);
+                    }
+                    // Pets count as occupied too, so turrets born later keep avoiding them.
+                    occupied.Add(SummonMath.RingAngle(placed.Position - ownerPos, n, reference));
+
+                    ecb.SetComponent(agent, placed);
                     ecb.SetComponent(agent, new Summon
                     {
                         Owner = owner,
@@ -261,12 +280,17 @@ public partial struct SummonReconcileSystem : ISystem
         return best;
     }
 
-    /// <summary>Ring point around the owner, snapped to the terrain (Landscape ray, half-length derived from the planet
-    /// radius), facing away from the owner.</summary>
+    /// <summary>Ring point around the owner (Fixed agents), snapped and facing away from the owner.</summary>
     private static LocalTransform PlaceOnRing(float3 ownerPos, float3 n, float3 reference, float angle, float radius,
         in PlanetData planet, ref CollisionWorld collisionWorld, float scale)
+        => PlaceAt(ownerPos + EmitterMath.OrbitOffset(n, reference, radius, angle), ownerPos, n, float3.zero, in planet,
+            ref collisionWorld, scale);
+
+    /// <summary>Point snapped to the terrain (Landscape ray, half-length derived from the planet radius), facing
+    /// faceHint when non-zero, else away from the owner.</summary>
+    private static LocalTransform PlaceAt(float3 p, float3 ownerPos, float3 n, float3 faceHint, in PlanetData planet,
+        ref CollisionWorld collisionWorld, float scale)
     {
-        float3 p = ownerPos + EmitterMath.OrbitOffset(n, reference, radius, angle);
         var filter = new CollisionFilter { BelongsTo = CollisionLayers.Raycast, CollidesWith = CollisionLayers.Landscape };
         float probe = math.max(1f, planet.Radius * 0.5f);
         float3 grounded;
@@ -276,7 +300,25 @@ public partial struct SummonReconcileSystem : ISystem
             PlanetUtils.SnapToSurfaceRadius(in p, in planet.Center, math.length(ownerPos - planet.Center), out grounded);
 
         float3 up = math.normalizesafe(grounded - planet.Center, n);
-        float3 facing = EmitterMath.TangentReference(up, grounded - ownerPos);
+        float3 facing = EmitterMath.TangentReference(up, math.lengthsq(faceHint) > 1e-6f ? faceHint : grounded - ownerPos);
         return LocalTransform.FromPositionRotationScale(grounded, quaternion.LookRotationSafe(facing, up), scale);
+    }
+
+    /// <summary>Pack heading of an already living pet of the same group (dbIndex), when it has one.</summary>
+    private bool TryGetSiblingHeading(ref SystemState state, in NativeList<Entity> agents, int dbIndex, out float3 heading)
+    {
+        for (int i = 0; i < agents.Length; i++)
+        {
+            if (SystemAPI.GetComponent<Summon>(agents[i]).SourceDatabaseIndex != dbIndex)
+                continue;
+            float3 h = SystemAPI.GetComponent<SummonFollow>(agents[i]).Heading;
+            if (math.lengthsq(h) > 1e-4f)
+            {
+                heading = h;
+                return true;
+            }
+        }
+        heading = default;
+        return false;
     }
 }
