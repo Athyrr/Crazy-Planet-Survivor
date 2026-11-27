@@ -12,8 +12,9 @@ using Unity.Transforms;
 ///     each Follow pet gets its smoothed pack heading, its own place in the arc behind the owner (by Slot only) plus its
 ///     own drift, its leash state, its teleport destination and its movement target (rule of its SummonSO.Targeting);
 ///   • FollowJob (IJobEntity, parallel): applies its order — teleport, or steering toward the target (combat, own speed)
-///     or the place (formation, catch-up up to FormationCatchUpMultiplier × the owner's speed), plus the repulsion from
-///     the owner's other pets, its turrets and the owner itself, through RampVelocity (never a position push).
+///     or the place (formation, catch-up up to FormationCatchUpMultiplier × the owner's speed), plus the soft repulsion
+///     from the owner's other pets, its turrets and the owner itself, through RampVelocity on its own budget, and a hard
+///     positional separation from the owner's other pets (half the overlap each).
 /// Every input of FollowJob is a snapshot: the result does not depend on thread order. Reads the owner's LocalToWorld
 /// (last frame's, no alias with the LocalTransform it writes). Runs before EmitterAnchorSystem so BeamAimSystem /
 /// attached emitters see the pet's new position.
@@ -37,6 +38,9 @@ public partial struct SummonMovementSystem : ISystem
     private const float SpreadCandidateFraction = 0.5f;
     // Teleport: candidate places of a pet's group = slots 0 .. max Slot of the group + this many.
     private const int TeleportSparePlaces = 4;
+    // Hard separation between pets aims this far beyond RepulsionRadiusPet (u), so the ground snap and the residual
+    // closing-in of one frame never leave a pair just inside the radius.
+    private const float PetSeparationSkin = 0.05f;
 
     private ComponentLookup<LocalToWorld> _ltwLookup;
     private ComponentLookup<LocalTransform> _transformLookup;
@@ -500,30 +504,49 @@ public partial struct SummonMovementSystem : ISystem
 
             float3 toGoalRaw = goal - p;
             PlanetUtils.ProjectDirectionOnSurface(in toGoalRaw, in n, out float3 toGoal);
-            float3 desired = toGoal * (maxSpeed * speedFactor);
+            float3 desired = toGoal * (maxSpeed * speedFactor); // ≤ maxSpeed: toGoal is unit or zero, speedFactor ≤ 1
 
-            // Repulsion: the owner's other pets and turrets, and the owner; never the enemies; velocity only. Tie-break
-            // ids are entity indices (unique per entity; a pet and a turret of one owner can share a Slot).
+            // Soft repulsion: the owner's other pets and turrets, and the owner; never the enemies. Its own budget
+            // (≤ RepulsionStrength), added after the goal's bound so a saturated approach never eats it. Tie-break ids are
+            // entity indices (unique per entity; a pet and a turret of one owner can share a Slot).
+            float3 repulsion = float3.zero;
             for (int i = order.GroupStart; i < order.GroupEnd; i++)
             {
                 var m = Members[i];
                 if (m.Entity == self)
                     continue;
                 float radius = m.Mobility == ESummonMobility.Follow ? sb.RepulsionRadiusPet : sb.RepulsionRadiusTurret;
-                desired += SummonMath.RepulsionVelocity(p, m.Position, n, radius, sb.RepulsionStrength,
+                repulsion += SummonMath.RepulsionVelocity(p, m.Position, n, radius, sb.RepulsionStrength,
                     SummonMath.PairTieBreak(self.Index, m.Entity.Index));
             }
-            desired += SummonMath.RepulsionVelocity(p, order.OwnerPos, n, sb.RepulsionRadiusOwner, sb.RepulsionStrength,
+            repulsion += SummonMath.RepulsionVelocity(p, order.OwnerPos, n, sb.RepulsionRadiusOwner, sb.RepulsionStrength,
                 SummonMath.PairTieBreak(self.Index, summon.Owner.Index));
-            float desiredSpeed = math.length(desired);
-            if (desiredSpeed > maxSpeed && desiredSpeed > 1e-6f)
-                desired *= maxSpeed / desiredSpeed;
+            float repulsionSpeed = math.length(repulsion);
+            if (repulsionSpeed > sb.RepulsionStrength && repulsionSpeed > 1e-6f)
+                repulsion *= sb.RepulsionStrength / repulsionSpeed;
+            desired += repulsion;
 
             follow.Velocity = SurfaceSteering.RampVelocity(follow.Velocity, n, desired, sb.Acceleration * returnBoost, DeltaTime);
+
+            // Hard separation from the owner's other pets (snapshot positions): each member of an overlapping pair moves
+            // itself by half the overlap and stops closing in, so no goal can hold two pets inside the radius. Turrets
+            // and the owner keep the soft repulsion only.
+            float3 push = float3.zero;
+            float separation = sb.RepulsionRadiusPet + PetSeparationSkin;
+            for (int i = order.GroupStart; i < order.GroupEnd; i++)
+            {
+                var m = Members[i];
+                if (m.Entity == self || m.Mobility != ESummonMobility.Follow)
+                    continue;
+                push += SummonMath.SeparationPush(p, m.Position, n, separation,
+                    SummonMath.PairTieBreak(self.Index, m.Entity.Index), out float3 away);
+                follow.Velocity = SummonMath.WithoutApproach(follow.Velocity, away);
+            }
+
             float3 restFace = order.HasTarget && math.lengthsq(toGoal) > 1e-4f ? toGoal : EmitterMath.TangentReference(n, order.Heading);
             float3 face = SurfaceSteering.FaceDirection(follow.Velocity, FacingSpeedThreshold, restFace);
 
-            SurfaceSteering.SnapToGroundAndTurn(ref transform, in CollisionWorld, p + follow.Velocity * DeltaTime, n, face,
+            SurfaceSteering.SnapToGroundAndTurn(ref transform, in CollisionWorld, p + follow.Velocity * DeltaTime + push, n, face,
                 math.radians(sb.MaxTurnRateDeg) * DeltaTime, DeltaTime);
         }
     }

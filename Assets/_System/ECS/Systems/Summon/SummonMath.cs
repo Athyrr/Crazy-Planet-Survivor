@@ -279,17 +279,39 @@ public static class SummonMath
         float d = math.length(away);
         if (d >= radius)
             return float3.zero;
-        float3 dir;
-        if (d > 1e-4f)
-            dir = away / d;
-        else
-        {
-            float a = Random.CreateFromIndex(tieBreak & ~TieBreakFlip).NextFloat(0f, TwoPi);
-            dir = EmitterMath.OrbitOffset(normal, EmitterMath.TangentReference(normal, new float3(1f, 0f, 0f)), 1f, a);
-            if ((tieBreak & TieBreakFlip) != 0u)
-                dir = -dir;
-        }
+        float3 dir = d > 1e-4f ? away / d : TieBreakDirection(normal, tieBreak);
         return dir * (strength * (1f - d / radius));
+    }
+
+    /// <summary>Hard non-overlap of <paramref name="self"/> with one neighbour pet, in self's tangent plane: closer than
+    /// <paramref name="radius"/>, self's half of the overlap away from the other (the other pet applies the other half,
+    /// so the pair ends at the radius); zero at or beyond it. <paramref name="away"/> = unit push direction, zero when
+    /// there is none. Confounded points split like RepulsionVelocity (see PairTieBreak).</summary>
+    public static float3 SeparationPush(float3 self, float3 other, float3 normal, float radius, uint tieBreak, out float3 away)
+    {
+        away = float3.zero;
+        if (radius <= 0f)
+            return float3.zero;
+        float3 delta = self - other;
+        delta -= normal * math.dot(delta, normal);
+        float d = math.length(delta);
+        if (d >= radius)
+            return float3.zero;
+        away = d > 1e-4f ? delta / d : TieBreakDirection(normal, tieBreak);
+        return away * (0.5f * (radius - d));
+    }
+
+    /// <summary>Velocity without its component toward an overlapping neighbour (<paramref name="away"/> = unit direction
+    /// from it); unchanged when moving away from it or when away is zero.</summary>
+    public static float3 WithoutApproach(float3 velocity, float3 away)
+        => velocity - away * math.min(0f, math.dot(velocity, away));
+
+    /// <summary>Tangent direction drawn from the low 31 bits of tieBreak, reversed when its high bit is set.</summary>
+    private static float3 TieBreakDirection(float3 normal, uint tieBreak)
+    {
+        float a = Random.CreateFromIndex(tieBreak & ~TieBreakFlip).NextFloat(0f, TwoPi);
+        float3 dir = EmitterMath.OrbitOffset(normal, EmitterMath.TangentReference(normal, new float3(1f, 0f, 0f)), 1f, a);
+        return (tieBreak & TieBreakFlip) != 0u ? -dir : dir;
     }
 
     /// <summary>Teleport destination: <paramref name="preferred"/> (the pet's own place) when no occupant stands within
