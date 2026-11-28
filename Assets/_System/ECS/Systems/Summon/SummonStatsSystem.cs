@@ -11,8 +11,8 @@ using Unity.Entities;
 ///     AddedTags without form bits, GrantedCapabilities), never its Final* (they already hold the owner's CoreStats);
 ///     Amount and Duration are excluded (consumed by the Summon); plus the owner's CoreStats Bounce / Pierce in full, only
 ///     on an attack spell that bounces (resp. pierces) at base (SummonMath.InheritedOwnerCount, spec §2 amended 2026-11-08);
-///   • the agent's SpellStatUpgrade buffer = the owner's entries tagged Summon (RequiredTags → All, without Amount /
-///     Duration); every other tagged upgrade of the player stays out (no leak: the player influences the agent only
+///   • the agent's SpellStatUpgrade buffer = the owner's entries whose tags reach the agent's Summon spell nature
+///     (Summon, Structure, Pet) (RequiredTags → All, without Amount / Duration); every other tagged upgrade of the player stays out (no leak: the player influences the agent only
 ///     through its character stats and SummonPower).
 /// SpellStatsCalculationSystem (generic) then recomputes the agent's Final*: in the same frame when the agent already
 /// carried the request (spawn), one frame later otherwise (request added through the EndSimulation ECB).
@@ -23,7 +23,11 @@ using Unity.Entities;
 public partial struct SummonStatsSystem : ISystem
 {
     private const ESpellTag FormBits = ESpellTag.Ranged | ESpellTag.Melee | ESpellTag.Projectile | ESpellTag.Area
-                                       | ESpellTag.Summon | ESpellTag.Buff | ESpellTag.Debuff;
+                                       | ESpellTag.Summon | ESpellTag.Buff | ESpellTag.Debuff
+                                       | ESpellTag.Structure | ESpellTag.Pet;
+
+    /// <summary>Nature axis of a Summon spell: a player entry reaches an agent only through one of these bits.</summary>
+    private const ESpellTag NatureBits = ESpellTag.Summon | ESpellTag.Structure | ESpellTag.Pet;
 
     [BurstCompile]
     public void OnCreate(ref SystemState state)
@@ -106,11 +110,14 @@ public partial struct SummonStatsSystem : ISystem
             if (SystemAPI.HasBuffer<SpellStatUpgrade>(owner))
             {
                 var ownerMods = SystemAPI.GetBuffer<SpellStatUpgrade>(owner);
+                // Nature of the agent's Summon spell (Summon is always set, re-derived at bake): a Summon-tagged entry
+                // reaches every agent, a Structure one turrets only, a Pet one pets only. A Knockback-tagged entry never
+                // passes, even when the Summon spell gained Knockback in AddedTags. All = player-wide, never for agents.
+                ESpellTag summonNature = (summonSpellBlob.Tag | summonSpell.AddedTags) & NatureBits;
                 for (int m = 0; m < ownerMods.Length; m++)
                 {
                     var mod = ownerMods[m];
-                    // All = every spell: a player-wide upgrade/amulet, never meant for the agents.
-                    if ((mod.RequiredTags & ESpellTag.Summon) == 0 || mod.RequiredTags == ESpellTag.All
+                    if ((mod.RequiredTags & summonNature) == 0 || mod.RequiredTags == ESpellTag.All
                         || mod.SpellStat == ESpellStat.Amount || mod.SpellStat == ESpellStat.Duration)
                         continue;
                     mod.RequiredTags = ESpellTag.All;

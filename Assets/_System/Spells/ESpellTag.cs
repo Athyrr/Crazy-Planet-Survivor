@@ -27,6 +27,11 @@ public enum ESpellTag : uint
     Slow = 1 << 20,
     Knockback = 1 << 21,
 
-    // bits 0-7, 14, 15 intentionally free (former Elements / Slashing / Crushing)
+    // Nature (what a Summon is) - authored by hand on Summon spells only; a summon may carry neither (a future totem).
+    Structure = 1 << 24,
+    Pet = 1 << 25,
+
+    // bits 0-7, 14, 15 intentionally free (former Elements / Slashing / Crushing); bit 0 is still stored on three
+    // enemy spell assets, never reuse it.
     All = ~0u,
 }

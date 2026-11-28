@@ -114,8 +114,8 @@ public class SpellSOEditor : UnityEditor.Editor
             EditorGUILayout.HelpBox(warning, MessageType.Warning);
 
         // Derive Tags' status-effect bits from Effects[], the Bouncing/Piercing bits from their
-        // corresponding count fields, and Summon from SpellSO.Summon — remaining behavior/form bits
-        // (Ranged/Melee/Projectile/Area/Buff/Debuff/Explosive) are kept as whatever the field already
+        // corresponding count fields, and Summon from SpellSO.Summon — remaining behavior/form/nature bits
+        // (Ranged/Melee/Projectile/Area/Buff/Debuff/Explosive/Structure/Pet) are kept as whatever the field already
         // carries, only the bits listed above are recomputed.
         ESpellTag behaviorBits = so.Tags & ~(ESpellTag.Burn | ESpellTag.Slow | ESpellTag.Stun | ESpellTag.Knockback
             | ESpellTag.Piercing | ESpellTag.Bouncing | ESpellTag.Summon);
