@@ -60,6 +60,7 @@ public partial struct SummonStatsSystem : ISystem
         ref var spells = ref db.Value.Spells;
         var ecb = SystemAPI.GetSingleton<EndSimulationEntityCommandBufferSystem.Singleton>().CreateCommandBuffer(state.WorldUnmanaged);
         var summonMods = new NativeList<SpellStatUpgrade>(Allocator.Temp);
+        var affinityLookup = SystemAPI.GetBufferLookup<CharacterAffinity>(true);
 
         for (int d = 0; d < dirty.Length; d++)
         {
@@ -104,6 +105,13 @@ public partial struct SummonStatsSystem : ISystem
                 agentSpells[k] = attack;
             }
 
+            // The owner's character affinity decides, against the Summon spell's tags, how much a run card gives this
+            // agent (a +10 % card gives +15 % to a Structure turret of a Structure +50 % owner). Read before the agent
+            // buffer changes.
+            float ownerEfficiency = affinityLookup.TryGetBuffer(owner, out var ownerAffinity)
+                ? AffinityMath.BestSpellEfficiency(ownerAffinity.AsNativeArray(), summonSpellBlob.Tag | summonSpell.AddedTags)
+                : 0f;
+
             // Owner entries copied out first: Clear / Add on the agent's buffer bump the array-invalidation handle shared
             // by every SpellStatUpgrade buffer of the lookup, which would invalidate the owner's buffer mid-read.
             summonMods.Clear();
@@ -120,6 +128,9 @@ public partial struct SummonStatsSystem : ISystem
                     if ((mod.RequiredTags & summonNature) == 0 || mod.RequiredTags == ESpellTag.All
                         || mod.SpellStat == ESpellStat.Amount || mod.SpellStat == ESpellStat.Duration)
                         continue;
+                    if (mod.Source == SpellStatUpgrade.SourceCard)
+                        mod.Value = AffinityMath.ScaleSpellValue(mod.SpellStat, mod.Value, ownerEfficiency);
+                    mod.Source = SpellStatUpgrade.SourceNone; // already scaled: the agent never scales it again
                     mod.RequiredTags = ESpellTag.All;
                     summonMods.Add(mod);
                 }

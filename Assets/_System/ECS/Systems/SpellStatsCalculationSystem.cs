@@ -17,6 +17,7 @@ public partial struct SpellStatsCalculationSystem : ISystem
 
     private BufferLookup<ActiveSpell> _activeSpellLookup;
     private BufferLookup<SpellStatUpgrade> _spellStatUpgradeLookup;
+    private BufferLookup<CharacterAffinity> _affinityLookup;
 
     [BurstCompile]
     public void OnCreate(ref SystemState state)
@@ -40,6 +41,7 @@ public partial struct SpellStatsCalculationSystem : ISystem
 
         _activeSpellLookup = state.GetBufferLookup<ActiveSpell>(true);
         _spellStatUpgradeLookup = state.GetBufferLookup<SpellStatUpgrade>(true);
+        _affinityLookup = state.GetBufferLookup<CharacterAffinity>(true);
     }
 
     [BurstCompile]
@@ -58,12 +60,14 @@ public partial struct SpellStatsCalculationSystem : ISystem
         _activeSpellLookup.Update(ref state);
         _statsLookup.Update(ref state);
         _spellStatUpgradeLookup.Update(ref state);
+        _affinityLookup.Update(ref state);
 
         // Calculate spells stats
         var calculateSpellStatsJob = new CalculateSpellStatsJob()
         {
             ECB = ecbCalculate.AsParallelWriter(),
-            SpellsDatabaseRef = spellBlobs
+            SpellsDatabaseRef = spellBlobs,
+            AffinityLookup = _affinityLookup
         };
         JobHandle calculateSpellStatsJobHandle =
             calculateSpellStatsJob.ScheduleParallel(_calculationRequestQuery, state.Dependency);
@@ -85,6 +89,7 @@ public partial struct SpellStatsCalculationSystem : ISystem
     {
         public EntityCommandBuffer.ParallelWriter ECB;
         [ReadOnly] public BlobAssetReference<SpellBlobs> SpellsDatabaseRef;
+        [ReadOnly] public BufferLookup<CharacterAffinity> AffinityLookup;
 
         private void Execute(
             [ChunkIndexInQuery] int chunkIndex,
@@ -95,6 +100,10 @@ public partial struct SpellStatsCalculationSystem : ISystem
             in DynamicBuffer<CharacterStatBuff> characterBuffs)
         {
             ref var blobSpells = ref SpellsDatabaseRef.Value.Spells;
+
+            // Character affinity: only the player of an affinity character carries it; agents and enemies get none
+            // (efficiency 0, values unchanged).
+            bool hasAffinity = AffinityLookup.TryGetBuffer(entity, out var affinityBuffer);
 
             // Sum active temporary buffs per stat once (independent of spells). Additive with
             // CoreStats deltas below — never multiplicative (anti-exploit, §9.2). Integer stats
@@ -212,6 +221,11 @@ public partial struct SpellStatsCalculationSystem : ISystem
                                         | (spell.AddedTags & ~(StatusBitsMask | CapabilityBitsMask | ESpellTag.Explosive))
                                         | derivedStatusBits | derivedCapabilityBits | derivedExplosive;
 
+                // Best efficiency of this spell against the character affinities, for the run cards below.
+                float spellEfficiency = hasAffinity
+                    ? AffinityMath.BestSpellEfficiency(affinityBuffer.AsNativeArray(), currentTags)
+                    : 0f;
+
                 // Crit
                 float critChanceAdd = coreStats.CritChance + bCritChance + spell.LocalCritChanceBonusPercent;
                 float critDmgAdd = 1f + coreStats.CritDamage + bCritDamage + spell.LocalCritDamageBonus;
@@ -230,20 +244,24 @@ public partial struct SpellStatsCalculationSystem : ISystem
                 for (int j = 0; j < spellStatUpgrades.Length; j++)
                 {
                     var mod = spellStatUpgrades[j];
+                    // Run cards scale their continuous gains; integer stats keep (int)mod.Value below.
+                    float v = mod.Source == SpellStatUpgrade.SourceCard
+                        ? AffinityMath.ScaleSpellValue(mod.SpellStat, mod.Value, spellEfficiency)
+                        : mod.Value;
 
                     if ((currentTags & mod.RequiredTags) != 0)
                     {
                         switch (mod.SpellStat)
                         {
-                            case ESpellStat.Damage: dmgMult += mod.Value; break;
-                            case ESpellStat.Size: sizeMult += mod.Value; break;
-                            case ESpellStat.Speed: speedMult += mod.Value; break;
-                            case ESpellStat.Range: rangeMult += mod.Value; break;
-                            case ESpellStat.Duration: durationMult += mod.Value; break;
-                            case ESpellStat.TickRate: tickRateMult += mod.Value; break;
+                            case ESpellStat.Damage: dmgMult += v; break;
+                            case ESpellStat.Size: sizeMult += v; break;
+                            case ESpellStat.Speed: speedMult += v; break;
+                            case ESpellStat.Range: rangeMult += v; break;
+                            case ESpellStat.Duration: durationMult += v; break;
+                            case ESpellStat.TickRate: tickRateMult += v; break;
 
                             case ESpellStat.CooldownReduction:
-                                cdReductionMult += mod.Value;
+                                cdReductionMult += v;
                                 break;
 
                             case ESpellStat.Amount:
@@ -259,27 +277,27 @@ public partial struct SpellStatsCalculationSystem : ISystem
                                 break;
 
                             case ESpellStat.CritChance:
-                                critChanceAdd += mod.Value;
+                                critChanceAdd += v;
                                 break;
 
                             case ESpellStat.CritDamage:
-                                critDmgAdd += mod.Value;
+                                critDmgAdd += v;
                                 break;
 
                             case ESpellStat.LifeStealChance:
-                                lifeStealChanceAdd += mod.Value;
+                                lifeStealChanceAdd += v;
                                 break;
 
                             case ESpellStat.BurnMagnitude:
-                                burnMagnitudeBonus += mod.Value;
+                                burnMagnitudeBonus += v;
                                 break;
 
                             case ESpellStat.SlowMagnitude:
-                                slowMagnitudeBonus += mod.Value;
+                                slowMagnitudeBonus += v;
                                 break;
 
                             case ESpellStat.ExplosionSize:
-                                explosionSizeAdd += mod.Value;
+                                explosionSizeAdd += v;
                                 break;
 
                             case ESpellStat.SplitCount:
@@ -288,6 +306,11 @@ public partial struct SpellStatsCalculationSystem : ISystem
 
                             case ESpellStat.SplitDepth:
                                 splitDepthAdd += (int)mod.Value;
+                                break;
+
+                            case ESpellStat.AttackRate:
+                                cdReductionMult += v;
+                                tickRateMult += v;
                                 break;
                         }
                     }
