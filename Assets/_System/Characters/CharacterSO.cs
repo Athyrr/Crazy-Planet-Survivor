@@ -5,7 +5,7 @@ using UnityEngine;
 [CreateAssetMenu(fileName = "NewCharacterData", menuName = "Survivor/Characters/Character Data")]
 public class CharacterSO : InheritableDefinitionSO<CharacterSO>
 {
-    /// <summary>Identity, price, prefabs and dash are always this character's own (spec personnage-ingenieur §4); every
+    /// <summary>Identity, price, prefabs and dash always belong to this character, never to its parent; every
     /// other field (core stats one by one, spells, pools, affinities) can come from the parent.</summary>
     public override bool IsAlwaysOwn(string path) =>
         path == nameof(DisplayName) || path == nameof(Icon) || path == nameof(Description) ||

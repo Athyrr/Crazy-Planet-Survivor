@@ -12,8 +12,8 @@ using Unity.Entities;
 ///     Amount and Duration are excluded (consumed by the Summon); plus the owner's CoreStats Bounce / Pierce in full, only
 ///     on an attack spell that bounces (resp. pierces) at base (SummonMath.InheritedOwnerCount, spec §2 amended 2026-11-08);
 ///   • the agent's SpellStatUpgrade buffer = the owner's entries whose tags reach the agent's Summon spell nature
-///     (Summon, Structure, Pet) (RequiredTags → All, without Amount / Duration); every other tagged upgrade of the player stays out (no leak: the player influences the agent only
-///     through its character stats and SummonPower).
+///     (Summon, Structure, Pet) (RequiredTags → All, without Amount / Duration); every other tagged upgrade of the
+///     player stays out (no leak: the player influences the agent only through its character stats and SummonPower).
 /// SpellStatsCalculationSystem (generic) then recomputes the agent's Final*: in the same frame when the agent already
 /// carried the request (spawn), one frame later otherwise (request added through the EndSimulation ECB).
 /// </summary>

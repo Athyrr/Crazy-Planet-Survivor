@@ -55,7 +55,7 @@ public struct UpgradeDisplayContext
     }
 
     /// <summary>A tagged card reaches every owned spell carrying one of its tags: the best efficiency among them
-    /// (spec amendment: the best, same rule as stacking). 0 when no owned spell is reached.</summary>
+    /// (the best one wins, the same rule as when several affinities stack). 0 when no owned spell is reached.</summary>
     public float TaggedCardEfficiency(ESpellTag requiredTags)
     {
         float best = 0f;

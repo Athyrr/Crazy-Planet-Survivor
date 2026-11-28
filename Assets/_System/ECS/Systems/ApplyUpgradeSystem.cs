@@ -127,8 +127,8 @@ public partial struct ApplyUpgradeSystem : ISystem
             ref var upgrade = ref UpgradesDatabaseRef.Value.Upgrades[request.DatabaseIndex];
             bool needSpellUpdate = false;
 
-            // Character affinity (spec personnage-ingenieur §2): the gain of THIS run card is scaled once, here, for
-            // stat cards and specific-spell cards; tagged cards are scaled per spell later (Source = SourceCard).
+            // Character affinity: the gain of THIS run card is scaled once, here, for stat cards and specific-spell
+            // cards; tagged cards are scaled per spell later (Source = SourceCard).
             bool hasAffinity = AffinityLookup.TryGetBuffer(playerEntity, out var affinityBuffer);
 
             // todo check for keeping StatModifer Buffer

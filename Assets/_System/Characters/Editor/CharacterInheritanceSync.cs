@@ -1,8 +1,8 @@
 using UnityEditor;
 
 /// <summary>
-/// Keeps every CharacterSO that has a Parent written with its resolved values (spec personnage-ingenieur §4): the lobby
-/// shop reads the raw asset at runtime. On any CharacterSO property change, after the current editor event, every
+/// Keeps every CharacterSO that has a Parent written with its resolved values, because the lobby shop reads the raw
+/// asset at runtime. On any CharacterSO property change, after the current editor event, every
 /// child character is rewritten where a value differs (fixed point: no dirty loop) and saved on its own. Roots
 /// (characters without a Parent) are never opened for writing.
 /// </summary>
