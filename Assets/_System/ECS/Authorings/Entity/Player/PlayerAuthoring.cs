@@ -63,9 +63,23 @@ public class PlayerAuthoring : MonoBehaviour
             }
 
             List<UpgradeSO> gameUpgradesList = authoring._gameUpgradesConfig.GetFlattenedUpgrades();
-            var data = authoring.characterData;
+            DependsOn(authoring._gameUpgradesConfig);
+            if (authoring._gameUpgradesConfig.GameStatUpgradesDatabase != null)
+                DependsOn(authoring._gameUpgradesConfig.GameStatUpgradesDatabase);
+            if (authoring._gameUpgradesConfig.CharacterSpellUpgradesDatabases != null)
+                foreach (var database in authoring._gameUpgradesConfig.CharacterSpellUpgradesDatabases)
+                    if (database != null)
+                        DependsOn(database);
+
+            // Resolved copy (parent chain applied, DependsOn on every link), destroyed at the end of Bake.
+            using var resolved = DefinitionResolver.Resolve(authoring.characterData, this);
+            var data = resolved.Value;
             var baseStats = data.coreStats;
             var initialSpells = data.InitialSpells;
+            if (data.StatsUpgradesPool != null)
+                DependsOn(data.StatsUpgradesPool);
+            if (data.SpellUpgradesPool != null)
+                DependsOn(data.SpellUpgradesPool);
 
             AddComponent(entity, new Player());
             AddComponent(entity, new Team { Value = ETeam.Player });
@@ -166,6 +180,9 @@ public class PlayerAuthoring : MonoBehaviour
             {
                 foreach (var spellSO in initialSpells)
                 {
+                    if (spellSO != null)
+                        DependsOn(spellSO);
+
                     // A Summon spell has no SpellPrefab (its agents come from SummonSO.AgentPrefab): accept it too.
                     // SpellActivationSystem turns the request into an ActiveSpell + SpellStatsCalculationRequest,
                     // which SummonReconcileSystem latches until the first Running frame.
