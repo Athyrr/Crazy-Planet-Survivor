@@ -63,13 +63,36 @@ public struct UpgradeDisplayContext
             return best;
         foreach (var spell in ActiveSpells)
         {
+            if (!TryGetSpellSO(spell.DatabaseIndex, out SpellSO spellSO))
+                continue; // index outside the database: this spell counts as efficiency 0
             ESpellTag tags = spell.FinalTags;
-            if (tags == ESpellTag.None && SpellsDatabase != null && SpellsDatabase.Spells[spell.DatabaseIndex] != null)
-                tags = SpellsDatabase.Spells[spell.DatabaseIndex].Tags; // FinalTags not computed yet (just unlocked)
-            if ((tags & requiredTags) != 0)
-                best = Mathf.Max(best, SpellEfficiency(tags));
+            if (tags == ESpellTag.None && spellSO != null)
+                tags = spellSO.Tags; // FinalTags not computed yet (just unlocked)
+            if ((tags & requiredTags) == 0)
+                continue;
+            // A Summon spell passes a tagged card on to its agents only through its nature (Summon, Structure, Pet),
+            // the same gate as SummonStatsSystem: no marker for an amplification no agent receives.
+            bool isSummon = spellSO != null ? spellSO.Summon != null : (tags & ESpellTag.Summon) != 0;
+            if (isSummon && (requiredTags & tags & SummonNatureBits) == 0)
+                continue;
+            best = Mathf.Max(best, SpellEfficiency(tags));
         }
         return best;
+    }
+
+    private const ESpellTag SummonNatureBits = ESpellTag.Summon | ESpellTag.Structure | ESpellTag.Pet;
+
+    /// <summary>The spell at <paramref name="databaseIndex"/> (null without a database, or for an empty slot). False
+    /// only when a database is present and the index is out of its range.</summary>
+    private bool TryGetSpellSO(int databaseIndex, out SpellSO spellSO)
+    {
+        spellSO = null;
+        if (SpellsDatabase == null || SpellsDatabase.Spells == null)
+            return true;
+        if (databaseIndex < 0 || databaseIndex >= SpellsDatabase.Spells.Length)
+            return false;
+        spellSO = SpellsDatabase.Spells[databaseIndex];
+        return true;
     }
 
     /// <summary>Resolves the database index of the spell carrying <paramref name="id"/>.</summary>
