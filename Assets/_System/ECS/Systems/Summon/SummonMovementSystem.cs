@@ -35,10 +35,10 @@ public partial struct SummonMovementSystem : ISystem
     private const float ArrivalSlowRadius = 2f;
     // Spread rule: candidate targets within LeashRadius × this fraction of the OWNER, not of the pet, so the spread
     // never feeds a combat ↔ leash back-and-forth.
-    private const float SpreadCandidateFraction = 0.5f;
+    private const float SpreadCandidateFraction = 0.8f;
     // Spread hysteresis: last frame's target stays reachable up to LeashRadius × this fraction of the owner, so a target
     // hovering at the candidate radius never toggles the pet between it and its place.
-    private const float SpreadKeepFraction = 0.6f;
+    private const float SpreadKeepFraction = 0.9f;
     // Turn easing (s): each frame turns by the remaining angle × (1 − exp(−dt/τ)), capped at MaxTurnRateDeg × dt.
     private const float TurnSmoothingTime = 0.12f;
     // Turn floor (°/s): the eased angle is measured on the sphere's normal, the turn aims at the terrain's; this keeps a
