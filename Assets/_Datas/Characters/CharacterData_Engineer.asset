@@ -1,0 +1,79 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 885789f7c8bde3945bc4f3c73a1a5d5d, type: 3}
+  m_Name: CharacterData_Engineer
+  m_EditorClassIdentifier: Assembly-CSharp::CharacterSO
+  DisplayName: Engineer
+  Icon: {fileID: 0}
+  Description: 'A tinkerer who fights through turrets: every engineering card pays
+    him half again.'
+  OverriddenPaths:
+  - coreStats.Damage
+  - coreStats.SummonPower
+  - InitialSpells
+  - SpellUpgradesPool
+  - Affinities
+  Parent: {fileID: 11400000, guid: c0c311c7ade9ba04fbe3ad006c49b751, type: 2}
+  UIPrefab: {fileID: 19448560152866022, guid: 68860800ee16baa4bbbccb6fc54504e8, type: 3}
+  GamePrefab: {fileID: 7011255059411796403, guid: d1b2338248435324ab9cd2d395d8835c, type: 3}
+  StatsUpgradesPool: {fileID: 11400000, guid: 65be180b5958ee040864032b0a195caf, type: 2}
+  SpellUpgradesPool: {fileID: 11400000, guid: b6532aa802b59d0439249a472f1f9a40, type: 2}
+  InitialSpells:
+  - {fileID: 11400000, guid: e2ec8d4ffa4741247b88d23f2911a49c, type: 2}
+  - {fileID: 11400000, guid: 555604bb24def3a4398f7428a5c2d6bb, type: 2}
+  PurchaseCost:
+  - Type: 0
+    Amount: 100
+  coreStats:
+    MaxHealth: 1000
+    HealthRegen: 0
+    BaseArmor: 0
+    Armor: 0
+    KnockbackResistance: 0
+    BaseMoveSpeed: 12
+    MoveSpeed: 0
+    BasePickupRange: 10
+    PickupRange: 0
+    Damage: -0.2
+    AttackSpeed: 0
+    SpellSize: 0
+    SpellSpeed: 0
+    SpellDuration: 0
+    CastRange: 0
+    Amount: 0
+    Pierce: 0
+    Bounce: 0
+    CritChance: 0.1
+    CritDamage: 0.5
+    Luck: 0
+    LifeStealChance: 0
+    SummonPower: 0.3
+    GlobalBurnDamageMultiplier: 0
+    GlobalBurnDurationMultiplier: 0
+    GlobalSlowStrengthMultiplier: 0
+    GlobalSlowDurationMultiplier: 0
+    GlobalStunDurationMultiplier: 0
+    BurnCanCrit: 0
+    BurnCanLifeSteal: 0
+    ExplosionCanLifeSteal: 0
+    DashCount: 1
+    DashCooldown: 0.5
+  Affinities:
+  - Tags: 16777216
+    Stats: 
+    AllStats: 0
+    Efficiency: 0.5
+  - Tags: 0
+    Stats: 2c000000
+    AllStats: 0
+    Efficiency: 0.5
+  Dash: {fileID: 11400000, guid: 47379eb99a83bcc4092f427ea560eb5d, type: 2}
