@@ -20,6 +20,16 @@ public class UpgradesDatabaseAuthoring : MonoBehaviour
             // All game upgrades in one list
             List<UpgradeSO> allUpgrades = authoring.GlobalConfig.GetFlattenedUpgrades();
 
+            // Same dependencies as PlayerAuthoring (which bakes pool indices into this list): editing the config or
+            // any pool it flattens rebakes both, so the player's indices never drift from this database.
+            DependsOn(authoring.GlobalConfig);
+            if (authoring.GlobalConfig.GameStatUpgradesDatabase != null)
+                DependsOn(authoring.GlobalConfig.GameStatUpgradesDatabase);
+            if (authoring.GlobalConfig.CharacterSpellUpgradesDatabases != null)
+                foreach (var database in authoring.GlobalConfig.CharacterSpellUpgradesDatabases)
+                    if (database != null)
+                        DependsOn(database);
+
             // Create upgrade blobs for data
             var builder = new BlobBuilder(Allocator.Temp);
             ref UpgradeBlobs root = ref builder.ConstructRoot<UpgradeBlobs>();
