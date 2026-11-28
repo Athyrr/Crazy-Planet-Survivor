@@ -104,6 +104,15 @@ public class UpgradeSelectionUIController : UIControllerBase
             context.ActiveSpells = spells;
         }
 
+        if (_entityManager.HasBuffer<CharacterAffinity>(playerEntity))
+        {
+            var buffer = _entityManager.GetBuffer<CharacterAffinity>(playerEntity, isReadOnly: true);
+            var affinities = new List<CharacterAffinity>(buffer.Length);
+            for (int i = 0; i < buffer.Length; i++)
+                affinities.Add(buffer[i]);
+            context.Affinities = affinities;
+        }
+
         return context;
     }
 

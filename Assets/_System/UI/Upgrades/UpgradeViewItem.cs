@@ -49,6 +49,11 @@ public class UpgradeViewItem : MonoBehaviour,
     [Tooltip("Rarity label (e.g. RARE). Hidden / set to SPELL for spell cards.")]
     public TextMeshPro RarityText;
 
+    [Header("Affinity (optional)")]
+    [Tooltip("Marker shown when this card gives this character more than its authored value (character affinity). " +
+             "Hidden otherwise.")]
+    public TextMeshPro AffinityText;
+
     [Header("Floating")] public float FloatingSpeed;
     public float FloatingAmplitude;
 
@@ -56,6 +61,7 @@ public class UpgradeViewItem : MonoBehaviour,
 
     private bool _isHovered;
     private int _dbIndex;
+    private float _affinityEfficiency;
 
     private Vector3 _intialPosition;
     private Vector3 _intialScale;
@@ -85,9 +91,32 @@ public class UpgradeViewItem : MonoBehaviour,
 
         RefreshUpgradeType(ref upgradeData, in context);
         RefreshTags(ref upgradeData, in context);
+        _affinityEfficiency = 0f;
         RefreshStatsDetails(ref upgradeData, in context);
         RefreshColors(ref upgradeData);
         RefreshCrystalAndRarity(ref upgradeData);
+        RefreshAffinityMarker();
+    }
+
+    /// <summary>Shows "AFFINITY +50%" when at least one row of this card is amplified for this character.</summary>
+    private void RefreshAffinityMarker()
+    {
+        if (!AffinityText)
+            return;
+        bool show = _affinityEfficiency > 0f;
+        AffinityText.gameObject.SetActive(show);
+        if (!show)
+            return;
+        AffinityText.text = "AFFINITY +" + StatsFormatUtils.SignedPercent(_affinityEfficiency);
+        AffinityText.color = CpUISettings.UpgradeAffinityColor;
+    }
+
+    /// <summary>Returns the value shown on the row; remembers the efficiency when it differs from the authored one.</summary>
+    private float Amplified(float authored, float shown, float efficiency)
+    {
+        if (shown != authored && efficiency > _affinityEfficiency)
+            _affinityEfficiency = efficiency;
+        return shown;
     }
 
     /// <summary>
@@ -297,12 +326,15 @@ public class UpgradeViewItem : MonoBehaviour,
 
             // Health stats (MaxHealth / Health / HealthRegen) always show a fixed flat bonus
             // (+40 / -40), never a current-total "before → after", so the card reads as a fixed value.
+            float efficiency = context.StatEfficiency(mod.CharacterStat);
+            float shown = Amplified(mod.Value,
+                AffinityMath.ScaleCharacterValue(mod.CharacterStat, mod.Value, efficiency), efficiency);
             bool fixedValue = StatsFormatUtils.IsHealthStat(mod.CharacterStat);
             string value = !fixedValue
                            && context.HasPlayerStats
                            && TryGetCurrentStat(in context.PlayerStats, mod.CharacterStat, out float before)
-                ? StatsFormatUtils.FormatStatBeforeAfter(mod.CharacterStat, before, before + mod.Value)
-                : StatsFormatUtils.FormatModifier(mod.CharacterStat, mod.Value);
+                ? StatsFormatUtils.FormatStatBeforeAfter(mod.CharacterStat, before, before + shown)
+                : StatsFormatUtils.FormatModifier(mod.CharacterStat, shown);
 
             SpawnStatRow(label, value);
         }
@@ -320,15 +352,29 @@ public class UpgradeViewItem : MonoBehaviour,
 
         string label = $"{targetName} {StatsFormatUtils.StatDisplayName(data.SpellStat)}";
 
+        float efficiency;
+        if (data.SpellID != ESpellID.None)
+        {
+            ESpellTag tags = context.TryGetSpellTags(data.SpellID, out var ownTags) ? ownTags : ESpellTag.None;
+            if (context.TryGetActiveSpell(data.SpellID, out var owned))
+                tags |= owned.AddedTags;
+            efficiency = context.SpellEfficiency(tags);
+        }
+        else
+        {
+            efficiency = context.TaggedCardEfficiency(data.SpellTags);
+        }
+        float shown = Amplified(data.Value, AffinityMath.ScaleSpellValue(data.SpellStat, data.Value, efficiency), efficiency);
+
         string value;
         if (data.SpellID != ESpellID.None && context.TryGetActiveSpell(data.SpellID, out var active))
         {
             float before = GetCurrentSpellStat(in active, data.SpellStat);
-            value = StatsFormatUtils.FormatSpellStatBeforeAfter(data.SpellStat, before, before + data.Value);
+            value = StatsFormatUtils.FormatSpellStatBeforeAfter(data.SpellStat, before, before + shown);
         }
         else
         {
-            value = StatsFormatUtils.FormatSpellModifier(data.SpellStat, data.Value);
+            value = StatsFormatUtils.FormatSpellModifier(data.SpellStat, shown);
         }
 
         SpawnStatRow(label, value);

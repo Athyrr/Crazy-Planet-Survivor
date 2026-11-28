@@ -159,6 +159,9 @@ namespace _System.Settings
         [Tooltip("Color of the spell tag line on an upgrade card (e.g. 'Fire • Bounce'). " +
                  "Anchor: Brand Complementary (matches shop item labels / badges).")]
         [SerializeField] private Color _upgradeTagColor = new Color(1f, 0.545f, 0f, 1f);
+        [Tooltip("Color of the affinity marker on an upgrade card whose value is amplified for this character " +
+                 "(never the title color: hover recolors the title).")]
+        [SerializeField] private Color _upgradeAffinityColor = new Color(0.25f, 0.85f, 1f, 1f);
 
         // ======================================================================================
         // ANIMATION — panel slide + hover scale tweens (no color).
@@ -273,6 +276,8 @@ namespace _System.Settings
         public static Color UpgradeCardIdleColor => I._upgradeCardIdleColor;
         /// <summary>Color of the spell tag line on an upgrade card (e.g. "Fire • Bounce").</summary>
         public static Color UpgradeTagColor => I._upgradeTagColor;
+        /// <summary>Color of the affinity marker on an amplified upgrade card (e.g. "AFFINITY +50%").</summary>
+        public static Color UpgradeAffinityColor => I._upgradeAffinityColor;
 
         // --- Animation ---
         public static float PanelSlideDuration => I._panelSlideDuration;

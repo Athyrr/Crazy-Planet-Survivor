@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using Unity.Collections;
+using UnityEngine;
 
 /// <summary>
 /// Runtime snapshot handed to the upgrade cards so they can display live data the static
@@ -6,7 +8,8 @@ using System.Collections.Generic;
 /// <list type="bullet">
 /// <item>the player's current <see cref="CoreStats"/> (for stat "before → after" previews),</item>
 /// <item>a copy of the player's active spells (for the spell level + spell-stat "before → after"),</item>
-/// <item>the <see cref="SpellDatabaseSO"/> (to map a spell id to its tags / database index).</item>
+/// <item>the <see cref="SpellDatabaseSO"/> (to map a spell id to its tags / database index),</item>
+/// <item>the player's character affinities, to show a card's amplified value.</item>
 /// </list>
 /// Built once per selection in <see cref="UpgradeSelectionUIController"/> and passed down to each card.
 /// Everything is a value copy, so it stays valid after the originating EntityManager calls.
@@ -21,6 +24,53 @@ public struct UpgradeDisplayContext
 
     /// <summary>Managed spells database, indexed the same way as <see cref="ActiveSpell.DatabaseIndex"/>.</summary>
     public SpellDatabaseSO SpellsDatabase;
+
+    /// <summary>Copy of the player's CharacterAffinity buffer (null or empty: no affinity, cards shown as authored).</summary>
+    public List<CharacterAffinity> Affinities;
+
+    /// <summary>Best affinity efficiency for a spell carrying <paramref name="spellTags"/> (0 = none).</summary>
+    public float SpellEfficiency(ESpellTag spellTags)
+    {
+        if (Affinities == null || Affinities.Count == 0)
+            return 0f;
+        var native = new NativeArray<CharacterAffinity>(Affinities.Count, Allocator.Temp);
+        for (int i = 0; i < Affinities.Count; i++)
+            native[i] = Affinities[i];
+        float best = AffinityMath.BestSpellEfficiency(native, spellTags);
+        native.Dispose();
+        return best;
+    }
+
+    /// <summary>Best affinity efficiency for a character stat card (0 = none).</summary>
+    public float StatEfficiency(ECharacterStat stat)
+    {
+        if (Affinities == null || Affinities.Count == 0)
+            return 0f;
+        var native = new NativeArray<CharacterAffinity>(Affinities.Count, Allocator.Temp);
+        for (int i = 0; i < Affinities.Count; i++)
+            native[i] = Affinities[i];
+        float best = AffinityMath.BestStatEfficiency(native, stat);
+        native.Dispose();
+        return best;
+    }
+
+    /// <summary>A tagged card reaches every owned spell carrying one of its tags: the best efficiency among them
+    /// (spec amendment: the best, same rule as stacking). 0 when no owned spell is reached.</summary>
+    public float TaggedCardEfficiency(ESpellTag requiredTags)
+    {
+        float best = 0f;
+        if (ActiveSpells == null || Affinities == null || Affinities.Count == 0)
+            return best;
+        foreach (var spell in ActiveSpells)
+        {
+            ESpellTag tags = spell.FinalTags;
+            if (tags == ESpellTag.None && SpellsDatabase != null && SpellsDatabase.Spells[spell.DatabaseIndex] != null)
+                tags = SpellsDatabase.Spells[spell.DatabaseIndex].Tags; // FinalTags not computed yet (just unlocked)
+            if ((tags & requiredTags) != 0)
+                best = Mathf.Max(best, SpellEfficiency(tags));
+        }
+        return best;
+    }
 
     /// <summary>Resolves the database index of the spell carrying <paramref name="id"/>.</summary>
     public bool TryGetSpellIndex(ESpellID id, out int index)
