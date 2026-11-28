@@ -154,9 +154,11 @@ public static class DefinitionResolver
 
     /// <summary>Index (>= 1) of the ancestor that supplies <paramref name="path"/> when the leaf (index 0) does not
     /// override it: the nearest overriding ancestor, else the farthest ancestor that has the property. 0 when no
-    /// ancestor has it (the leaf's own value is always used).</summary>
+    /// ancestor has it (the leaf's own value is always used). 0 also for a path the leaf declares always own.</summary>
     public static int FindInheritedSourceIndex(IReadOnlyList<SerializedObject> chain, string path)
     {
+        if (chain.Count == 0 || ((InheritableDefinitionSO)chain[0].targetObject).IsAlwaysOwn(path))
+            return 0; // always the leaf's own value (no ancestor supplies it)
         int source = 0;
         for (int i = 1; i < chain.Count; i++)
         {
@@ -273,6 +275,47 @@ public static class DefinitionResolver
 
         for (int i = 1; i < serializedChain.Count; i++)
             serializedChain[i].Dispose();
+    }
+
+    /// <summary>Writes, into the leaf asset itself, the inherited value of every overridable path it does not
+    /// override, for definitions read raw at runtime (CharacterSO in the lobby shop). Returns true when a value
+    /// changed. No undo recorded, nothing saved: the caller marks the asset dirty and saves it.</summary>
+    public static bool WriteResolvedInto(InheritableDefinitionSO leaf)
+    {
+        var chain = new List<InheritableDefinitionSO>();
+        TryGetChain(leaf, null, chain, out _);
+        if (chain.Count < 2)
+            return false;
+
+        var serializedChain = new List<SerializedObject>(chain.Count);
+        foreach (InheritableDefinitionSO node in chain)
+            serializedChain.Add(new SerializedObject(node));
+        try
+        {
+            SerializedObject target = serializedChain[0];
+            bool changed = false;
+            foreach (string path in GetOverridablePaths(target))
+            {
+                if (leaf.IsOverridden(path))
+                    continue;
+                int source = FindInheritedSourceIndex(serializedChain, path);
+                if (source == 0)
+                    continue;
+                SerializedProperty inherited = serializedChain[source].FindProperty(path);
+                if (SerializedProperty.DataEquals(target.FindProperty(path), inherited))
+                    continue;
+                target.CopyFromSerializedProperty(inherited);
+                changed = true;
+            }
+            if (changed)
+                target.ApplyModifiedPropertiesWithoutUndo();
+            return changed;
+        }
+        finally
+        {
+            foreach (SerializedObject so in serializedChain)
+                so.Dispose();
+        }
     }
 #endif
 }

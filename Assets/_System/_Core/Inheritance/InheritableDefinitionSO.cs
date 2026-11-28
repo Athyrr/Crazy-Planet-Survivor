@@ -21,6 +21,10 @@ public abstract class InheritableDefinitionSO : EntityDefinitionSO
     public abstract InheritableDefinitionSO ParentDefinition { get; }
 
     public bool IsOverridden(string path) => OverriddenPaths != null && OverriddenPaths.Contains(path);
+
+    /// <summary>A path that is always this asset's own value, never inherited and without an Override checkbox
+    /// (e.g. a character's identity, price and prefabs). False by default: every path is inheritable.</summary>
+    public virtual bool IsAlwaysOwn(string path) => false;
 }
 
 /// <summary>Typed parent: an EnemySO's parent is an EnemySO (or any subclass, e.g. a BossSO).</summary>

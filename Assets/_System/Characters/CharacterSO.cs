@@ -1,8 +1,16 @@
 using UnityEngine;
 
+/// <summary>Can inherit from a parent CharacterSO; the editor writes inherited values into this asset
+/// (CharacterInheritanceSync), so runtime readers of the raw asset (lobby shop) see resolved values.</summary>
 [CreateAssetMenu(fileName = "NewCharacterData", menuName = "Survivor/Characters/Character Data")]
-public class CharacterSO : EntityDefinitionSO
+public class CharacterSO : InheritableDefinitionSO<CharacterSO>
 {
+    /// <summary>Identity, price, prefabs and dash are always this character's own (spec personnage-ingenieur §4); every
+    /// other field (core stats one by one, spells, pools, affinities) can come from the parent.</summary>
+    public override bool IsAlwaysOwn(string path) =>
+        path == nameof(DisplayName) || path == nameof(Icon) || path == nameof(Description) ||
+        path == nameof(PurchaseCost) || path == nameof(GamePrefab) || path == nameof(UIPrefab) || path == nameof(Dash);
+
     [Header("UI")]
     [SerializeField] [Tooltip("The GameObject prefab that will be used for UI. Only renderer")]
     public GameObject UIPrefab;
