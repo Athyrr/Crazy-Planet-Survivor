@@ -14,4 +14,12 @@ public struct SpellStatUpgrade : IBufferElementData
     public ESpellStat SpellStat;
     /// <summary>Additive delta (all modifiers are additive).</summary>
     public float Value;
+
+    public const byte SourceNone = 0;
+    public const byte SourceCard = 1;
+
+    /// <summary>Where the entry comes from. <see cref="SourceCard"/> = a run card picked by the player: its gain is
+    /// scaled by the owner's character affinity per spell (SpellStatsCalculationSystem, SummonStatsSystem). Amulets,
+    /// agent copies (already scaled) and direct writes stay <see cref="SourceNone"/> and are never scaled.</summary>
+    public byte Source;
 }

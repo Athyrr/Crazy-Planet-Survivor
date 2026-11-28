@@ -16,6 +16,7 @@ public partial struct ApplyUpgradeSystem : ISystem
     private BufferLookup<ActiveSpell> _activeSpellsBufferLookup;
     private BufferLookup<SpellStatUpgrade> _spellStatUpgradesLookup;
     private ComponentLookup<DashEffect> _dashEffectLookup;
+    private BufferLookup<CharacterAffinity> _affinityLookup;
 
     [BurstCompile]
     public void OnCreate(ref SystemState state)
@@ -31,6 +32,7 @@ public partial struct ApplyUpgradeSystem : ISystem
         _activeSpellsBufferLookup = SystemAPI.GetBufferLookup<ActiveSpell>(false);
         _spellStatUpgradesLookup = SystemAPI.GetBufferLookup<SpellStatUpgrade>(false);
         _dashEffectLookup = SystemAPI.GetComponentLookup<DashEffect>(false);
+        _affinityLookup = SystemAPI.GetBufferLookup<CharacterAffinity>(true);
     }
 
     [BurstCompile]
@@ -59,6 +61,7 @@ public partial struct ApplyUpgradeSystem : ISystem
         _activeSpellsBufferLookup.Update(ref state);
         _spellStatUpgradesLookup.Update(ref state);
         _dashEffectLookup.Update(ref state);
+        _affinityLookup.Update(ref state);
 
         var applyUpgradeJob = new ApplyUpgradeJob()
         {
@@ -71,7 +74,8 @@ public partial struct ApplyUpgradeSystem : ISystem
 
             ActiveSpellLookup = _activeSpellsBufferLookup,
             SpellStatUpgradeLookup = _spellStatUpgradesLookup,
-            DashEffectLookup = _dashEffectLookup
+            DashEffectLookup = _dashEffectLookup,
+            AffinityLookup = _affinityLookup
         };
         var applyUpgradeJobHandle = applyUpgradeJob.ScheduleParallel(state.Dependency);
 
@@ -111,6 +115,7 @@ public partial struct ApplyUpgradeSystem : ISystem
         [NativeDisableParallelForRestriction] public BufferLookup<ActiveSpell> ActiveSpellLookup;
         [NativeDisableParallelForRestriction] public BufferLookup<SpellStatUpgrade> SpellStatUpgradeLookup;
         [NativeDisableParallelForRestriction] public ComponentLookup<DashEffect> DashEffectLookup;
+        [ReadOnly] public BufferLookup<CharacterAffinity> AffinityLookup;
 
         public void Execute(
             [ChunkIndexInQuery] int chunkIndex,
@@ -121,6 +126,10 @@ public partial struct ApplyUpgradeSystem : ISystem
         {
             ref var upgrade = ref UpgradesDatabaseRef.Value.Upgrades[request.DatabaseIndex];
             bool needSpellUpdate = false;
+
+            // Character affinity (spec personnage-ingenieur §2): the gain of THIS run card is scaled once, here, for
+            // stat cards and specific-spell cards; tagged cards are scaled per spell later (Source = SourceCard).
+            bool hasAffinity = AffinityLookup.TryGetBuffer(playerEntity, out var affinityBuffer);
 
             // todo check for keeping StatModifer Buffer
             // PLAYER GLOBAL STAT UPGRADE: applies every bundled bonus/malus modifier.
@@ -133,7 +142,12 @@ public partial struct ApplyUpgradeSystem : ISystem
                     if (mod.CharacterStat == ECharacterStat.None)
                         continue;
 
-                    ApplyPlayerStatUpgrade(ref playerCoreStats, ref health, mod.CharacterStat, mod.Value,
+                    float value = mod.Value;
+                    if (hasAffinity)
+                        value = AffinityMath.ScaleCharacterValue(mod.CharacterStat, value,
+                            AffinityMath.BestStatEfficiency(affinityBuffer.AsNativeArray(), mod.CharacterStat));
+
+                    ApplyPlayerStatUpgrade(ref playerCoreStats, ref health, mod.CharacterStat, value,
                         ref needSpellUpdate, playerEntity, DashEffectLookup);
                 }
             }
@@ -152,8 +166,14 @@ public partial struct ApplyUpgradeSystem : ISystem
                         var spell = spells[i];
                         if (allSpells[spell.DatabaseIndex].ID == upgrade.SpellID)
                         {
-                            // Modify spell
-                            ApplySpellUpgrade(ref spell, upgrade.SpellStat, upgrade.Value, newTags, ref upgrade.GrantedEffects);
+                            float value = upgrade.Value;
+                            if (hasAffinity)
+                                value = AffinityMath.ScaleSpellValue(upgrade.SpellStat, value,
+                                    AffinityMath.BestSpellEfficiency(affinityBuffer.AsNativeArray(),
+                                        allSpells[spell.DatabaseIndex].Tag | spell.AddedTags));
+
+                            // Modify spell (only the value is scaled: granted effects / capabilities are not)
+                            ApplySpellUpgrade(ref spell, upgrade.SpellStat, value, newTags, ref upgrade.GrantedEffects);
                             spell.GrantedCapabilities |= upgrade.GrantCapabilities;
 
                             // Level up
@@ -189,6 +209,7 @@ public partial struct ApplyUpgradeSystem : ISystem
                         RequiredTags = upgrade.SpellTags,
                         SpellStat = upgrade.SpellStat,
                         Value = upgrade.Value,
+                        Source = SpellStatUpgrade.SourceCard,
                     });
                     needSpellUpdate = true;
                 }
@@ -600,6 +621,11 @@ public partial struct ApplyUpgradeSystem : ISystem
 
             case ESpellStat.SlowMagnitude:
                 spell.LocalSlowMagnitudeBonus += value;
+                break;
+
+            case ESpellStat.AttackRate:
+                spell.LocalCooldownReducBonusMultiplier += value;
+                spell.LocalTickRateBonusMultiplier += value;
                 break;
         }
 

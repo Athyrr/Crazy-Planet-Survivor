@@ -34,5 +34,9 @@ public enum ESpellStat
     // Emitters (generalized-emitter) — appended at the END: assets serialize the index.
     SplitCount,
     SplitDepth,
-    ExplosionSize
+    ExplosionSize,
+
+    // Cadence (personnage-ingenieur) — appended at the END. Shortens the cooldown of cooldown spells AND the tick
+    // interval of ticking spells (a Beam has no cooldown): adds to CooldownReduction and to TickRate.
+    AttackRate
 }
