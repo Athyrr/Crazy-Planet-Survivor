@@ -47,7 +47,10 @@ public enum ESpellID : byte
     Summon_Pet = 31,
     Summon_TurretBeam = 32,
     Fireball_Turret = 33, // attack spell of Summon_TurretFireball (no base bounce), never in the player's pools
-    Scratch = 34 // melee attack spell of Summon_Pet (yellow-white Void Slash copy), never in the player's pools
+    Scratch = 34, // melee attack spell of Summon_Pet (yellow-white Void Slash copy), never in the player's pools
+
+    // Characters
+    TechShot = 35 // Engineer starting attack (ProjectileGeometric copy, tech VFX)
 }
 
 /// <summary>
