@@ -28,6 +28,11 @@ public class CharacterSO : EntityDefinitionSO
     [Header("Statistics")] [Tooltip("Character base stats")]
     public CoreStats coreStats;
 
+    [Header("Affinities")]
+    [Tooltip("Run cards reaching these spell tags or character stats give this character more: continuous stats " +
+             "only, gains only, the best entry wins. One or two per character, matching its theme.")]
+    public CharacterAffinityEntry[] Affinities;
+
     [Header("Settings Domains")]
     [Tooltip("This character's Dash tuning. Discovered automatically by the Settings Browser window.")]
     public DashSO Dash;

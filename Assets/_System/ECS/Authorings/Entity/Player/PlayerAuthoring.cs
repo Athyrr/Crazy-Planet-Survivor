@@ -129,6 +129,30 @@ public class PlayerAuthoring : MonoBehaviour
             // Remaining and drops expired; the sum flows into LiveStats (tick) and SpellStatsCalc (on-demand).
             AddBuffer<CharacterStatBuff>(entity);
 
+            // Character affinities: only on a character that lists at least one effective entry, so the archetype
+            // of every other character is unchanged.
+            if (data.Affinities != null && data.Affinities.Length > 0)
+            {
+                DynamicBuffer<CharacterAffinity> affinities = default;
+                bool hasAffinities = false;
+                foreach (var entry in data.Affinities)
+                {
+                    if (entry.Efficiency <= 0f)
+                        continue;
+                    if (!hasAffinities)
+                    {
+                        affinities = AddBuffer<CharacterAffinity>(entity);
+                        hasAffinities = true;
+                    }
+                    affinities.Add(new CharacterAffinity
+                    {
+                        Tags = entry.Tags,
+                        StatMask = entry.ToStatMask(),
+                        Efficiency = entry.Efficiency,
+                    });
+                }
+            }
+
             // Spells buffer
             AddBuffer<SpellStatUpgrade>(entity);
 
