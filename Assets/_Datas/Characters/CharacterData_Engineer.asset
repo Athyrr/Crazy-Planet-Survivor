@@ -19,9 +19,9 @@ MonoBehaviour:
   OverriddenPaths:
   - coreStats.Damage
   - coreStats.SummonPower
-  - InitialSpells
   - SpellUpgradesPool
   - Affinities
+  - InitialSpells
   Parent: {fileID: 11400000, guid: c0c311c7ade9ba04fbe3ad006c49b751, type: 2}
   UIPrefab: {fileID: 19448560152866022, guid: 68860800ee16baa4bbbccb6fc54504e8, type: 3}
   GamePrefab: {fileID: 7011255059411796403, guid: d1b2338248435324ab9cd2d395d8835c, type: 3}
@@ -32,7 +32,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 555604bb24def3a4398f7428a5c2d6bb, type: 2}
   PurchaseCost:
   - Type: 0
-    Amount: 100
+    Amount: 0
   coreStats:
     MaxHealth: 1000
     HealthRegen: 0
