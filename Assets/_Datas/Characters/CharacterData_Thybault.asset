@@ -13,8 +13,11 @@ MonoBehaviour:
   m_Name: CharacterData_Thybault
   m_EditorClassIdentifier: Assembly-CSharp::CharacterDataSO
   DisplayName: Thybault
-  Description: A jack-of-all-trades blessed with uncanny fortune.
   Icon: {fileID: 21300000, guid: 8dff5bd92c62d4f4eaa9f408c2da3a48, type: 3}
+  Description: A jack-of-all-trades blessed with uncanny fortune.
+  OverriddenPaths: []
+  Parent: {fileID: 0}
+  _id: 60eb27ac0d7233b4daa51e737e678519
   UIPrefab: {fileID: 626314879109563849, guid: 32b0c74967a1e89478e97c1173089ef7, type: 3}
   GamePrefab: {fileID: 5342180323788850383, guid: d3056a56485aedd40b5a914984de17c6, type: 3}
   StatsUpgradesPool: {fileID: 11400000, guid: 65be180b5958ee040864032b0a195caf, type: 2}
@@ -53,6 +56,7 @@ MonoBehaviour:
     CritDamage: 0.5
     Luck: 15
     LifeStealChance: 0
+    SummonPower: 0
     GlobalBurnDamageMultiplier: 0
     GlobalBurnDurationMultiplier: 0
     GlobalSlowStrengthMultiplier: 0
@@ -60,6 +64,8 @@ MonoBehaviour:
     GlobalStunDurationMultiplier: 0
     BurnCanCrit: 0
     BurnCanLifeSteal: 0
+    ExplosionCanLifeSteal: 0
     DashCount: 0
     DashCooldown: 0
+  Affinities: []
   Dash: {fileID: 11400000, guid: f9c9f76d54a4c724896384d3d1c80f04, type: 2}

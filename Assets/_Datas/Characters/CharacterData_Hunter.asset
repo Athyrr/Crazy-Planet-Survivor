@@ -13,9 +13,12 @@ MonoBehaviour:
   m_Name: CharacterData_Hunter
   m_EditorClassIdentifier: Assembly-CSharp::CharacterDataSO
   DisplayName: Hunter
+  Icon: {fileID: 21300000, guid: 7b77d3d2f54a53c45978149c39abbf02, type: 3}
   Description: A swift marksman whose piercing shots seek the weak spot of every
     foe.
-  Icon: {fileID: 21300000, guid: 7b77d3d2f54a53c45978149c39abbf02, type: 3}
+  OverriddenPaths: []
+  Parent: {fileID: 0}
+  _id: 7ffc667cba14ee14ebd3a8fdaf47c3ab
   UIPrefab: {fileID: 19448560152866022, guid: 1fa5e04772c4ab240933213654e48502, type: 3}
   GamePrefab: {fileID: 5342180323788850383, guid: e72517f9b2f62d241a83ebc819c9f092, type: 3}
   StatsUpgradesPool: {fileID: 11400000, guid: 65be180b5958ee040864032b0a195caf, type: 2}
@@ -54,6 +57,7 @@ MonoBehaviour:
     CritDamage: 0.75
     Luck: 0
     LifeStealChance: 0.15
+    SummonPower: 0
     GlobalBurnDamageMultiplier: 0
     GlobalBurnDurationMultiplier: 0
     GlobalSlowStrengthMultiplier: 0
@@ -61,6 +65,8 @@ MonoBehaviour:
     GlobalStunDurationMultiplier: 0
     BurnCanCrit: 0
     BurnCanLifeSteal: 0
+    ExplosionCanLifeSteal: 0
     DashCount: 1
     DashCooldown: 0.5
+  Affinities: []
   Dash: {fileID: 11400000, guid: f3bf4d5f6627bf2418cd639189d047e0, type: 2}

@@ -6,8 +6,16 @@ using UnityEngine;
 /// Each upgrade can be leveled up to 5 times, giving permanent starting bonuses.
 /// </summary>
 [CreateAssetMenu(menuName = "Game/Meta Progression/Meta Upgrade")]
-public class MetaUpgradeSO : ScriptableObject
+public class MetaUpgradeSO : ScriptableObject, IStableId
 {
+    [Header("Save")]
+    [SerializeField]
+    [Tooltip("Stable save Id, assigned once from this asset's GUID (Tools/Save/Assign Missing Stable Ids). Never edit it: saves designate this upgrade by it.")]
+    private string _id;
+
+    /// <summary>Stable save Id (see IStableId).</summary>
+    public string Id => _id;
+
     [Header("Display")]
     public string DisplayName;
     [TextArea(2, 4)] public string Description;
