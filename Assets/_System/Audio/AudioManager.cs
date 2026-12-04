@@ -308,6 +308,10 @@ namespace _System.Audio
         // run enter same crossfade sur fmod ?
         private void EnterRunMusic()
         {
+            // Coming back to Running from a pause or an upgrade pick keeps the boss music.
+            if (_bossMusicStarted)
+                return;
+
             _bossMusicStarted = false;
             ResetBossSpawnedFlag();
 
