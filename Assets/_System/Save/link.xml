@@ -1,0 +1,12 @@
+<linker>
+  <!-- Save sections and their nested data are created and filled by reflection (SaveSectionRegistry, Newtonsoft). -->
+  <assembly fullname="Assembly-CSharp">
+    <type fullname="SaveAssetRef" preserve="all"/>
+    <type fullname="SummarySaveSection" preserve="all"/>
+    <type fullname="EconomySaveSection" preserve="all"/>
+    <type fullname="MetaUpgradesSaveSection" preserve="all"/>
+    <type fullname="MetaUpgradesSaveSection/LevelEntry" preserve="all"/>
+    <type fullname="UnlocksSaveSection" preserve="all"/>
+    <type fullname="SelectionSaveSection" preserve="all"/>
+  </assembly>
+</linker>
