@@ -111,12 +111,23 @@ public sealed class SaveData
 
         if (!(root["format"] is JValue format) || format.Type != JTokenType.Integer)
             return SaveParseStatus.Unreadable;
-        if ((int)format > FormatVersion)
+        if (!TryReadInt(format, out int formatValue))
+            return SaveParseStatus.Unreadable;
+        if (formatValue > FormatVersion)
             return SaveParseStatus.TooNew;
         if (!(root["sections"] is JObject sections))
             return SaveParseStatus.Unreadable;
 
-        var serializer = JsonSerializer.Create(JsonSettings);
+        // A null in the file never replaces a field: collections keep their new-save (empty) value.
+        var populateSerializer = JsonSerializer.Create(new JsonSerializerSettings
+        {
+            TypeNameHandling = TypeNameHandling.None,
+            ObjectCreationHandling = ObjectCreationHandling.Replace,
+            NullValueHandling = NullValueHandling.Ignore,
+            DateTimeZoneHandling = DateTimeZoneHandling.Utc,
+            DateParseHandling = DateParseHandling.None,
+            Culture = CultureInfo.InvariantCulture,
+        });
         var result = new SaveData();
         var known = new HashSet<string>();
         foreach (var entry in SaveSectionRegistry.Entries)
@@ -125,7 +136,10 @@ public sealed class SaveData
             var section = NewSection(entry, defaults);
             if (sections[entry.Key] is JObject block)
             {
-                int version = block["version"] != null && block["version"].Type == JTokenType.Integer ? (int)block["version"] : 0;
+                int version = 0;
+                if (block["version"] != null && block["version"].Type == JTokenType.Integer
+                    && !TryReadInt(block["version"], out version))
+                    return SaveParseStatus.Unreadable;
                 if (version > entry.Version)
                 {
                     result._kept[entry.Key] = block;
@@ -136,7 +150,7 @@ public sealed class SaveData
                     {
                         if (version < entry.Version)
                             section.Migrate(version, blockData);
-                        serializer.Populate(blockData.CreateReader(), section);
+                        populateSerializer.Populate(blockData.CreateReader(), section);
                     }
                     catch (Exception)
                     {
@@ -155,6 +169,20 @@ public sealed class SaveData
 
         data = result;
         return SaveParseStatus.Ok;
+    }
+
+    private static bool TryReadInt(JToken token, out int value)
+    {
+        value = 0;
+        try
+        {
+            value = (int)token;
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     private static SaveSection NewSection(SaveSectionRegistry.Entry entry, SaveDefaults defaults)
