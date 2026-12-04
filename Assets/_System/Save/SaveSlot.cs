@@ -28,8 +28,13 @@ public sealed class SaveSlot
 
     public int UnlockedCharacters { get; }
 
+    /// <summary>The character the game selects with this save (see SelectionSaveSection.ResolveCharacter). Null for a
+    /// slot that is not valid or was read without a catalog. Shown on the card only, never saved.</summary>
+    public CharacterSO SelectedCharacter { get; }
+
     private SaveSlot(int number, ESaveSlotState state, bool fromBackup, DateTime createdAt, DateTime lastPlayedAt,
-        long playTimeSeconds, IReadOnlyDictionary<EResourceType, int> resources, int unlockedCharacters)
+        long playTimeSeconds, IReadOnlyDictionary<EResourceType, int> resources, int unlockedCharacters,
+        CharacterSO selectedCharacter)
     {
         Number = number;
         State = state;
@@ -39,18 +44,19 @@ public sealed class SaveSlot
         PlayTimeSeconds = playTimeSeconds;
         Resources = resources;
         UnlockedCharacters = unlockedCharacters;
+        SelectedCharacter = selectedCharacter;
     }
 
     public static SaveSlot Empty(int number)
-        => new SaveSlot(number, ESaveSlotState.Empty, false, default, default, 0, NoResources, 0);
+        => new SaveSlot(number, ESaveSlotState.Empty, false, default, default, 0, NoResources, 0, null);
 
     public static SaveSlot Damaged(int number)
-        => new SaveSlot(number, ESaveSlotState.Damaged, false, default, default, 0, NoResources, 0);
+        => new SaveSlot(number, ESaveSlotState.Damaged, false, default, default, 0, NoResources, 0, null);
 
     /// <summary>A slot whose files could not be read right now: State is Damaged and ReadFailed is true.</summary>
     public static SaveSlot Unread(int number)
     {
-        var slot = new SaveSlot(number, ESaveSlotState.Damaged, false, default, default, 0, NoResources, 0);
+        var slot = new SaveSlot(number, ESaveSlotState.Damaged, false, default, default, 0, NoResources, 0, null);
         slot.ReadFailed = true;
         return slot;
     }
@@ -67,6 +73,7 @@ public sealed class SaveSlot
                 resources[type] = amount;
         }
         return new SaveSlot(number, ESaveSlotState.Valid, fromBackup, summary.CreatedAt, summary.LastPlayedAt,
-            summary.PlayTimeSeconds, resources, data.Get<UnlocksSaveSection>().CountCharacters(catalog));
+            summary.PlayTimeSeconds, resources, data.Get<UnlocksSaveSection>().CountCharacters(catalog),
+            data.Get<SelectionSaveSection>().ResolveCharacter(catalog));
     }
 }

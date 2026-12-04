@@ -27,6 +27,18 @@ public sealed class SelectionSaveSection : SaveSection, IGameStateSync
 
     public bool IsEquipped(AmuletSO amulet) => _amulet != null && _amulet.Is(amulet);
 
+    /// <summary>The character the projection selects: the saved one when it exists in the catalog and is unlocked,
+    /// otherwise the SaveDefaults one. Null without a catalog.</summary>
+    public CharacterSO ResolveCharacter(SaveCatalog catalog)
+    {
+        if (catalog == null)
+            return null;
+        var character = _character != null && catalog.Characters != null ? catalog.Characters.GetById(_character.Id) : null;
+        if (character != null && Owner.Get<UnlocksSaveSection>().IsUnlocked(character))
+            return character;
+        return catalog.Defaults != null ? catalog.Defaults.DefaultCharacter : null;
+    }
+
     /// <summary>Selects an unlocked character. False when locked, without an Id, or already selected.</summary>
     public bool SelectCharacter(CharacterSO character)
     {

@@ -1025,20 +1025,28 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1cc9f4701a6b9b64c9d2964f2dad28b2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SaveSlotsController
+  _newGameTitle: New Game
+  _loadTitle: Load Game
   _slotTitle: Slot {0}
   _newGameLabel: New Game
   _loadLabel: Load
   _deleteLabel: Delete
   _overwriteLabel: Overwrite
+  _backLabel: Back
   _cancelLabel: Cancel
   _emptyText: Empty
   _damagedText: 'Damaged save: it can only be deleted.'
   _damagedNewGameText: 'Damaged save: delete it from Load.'
   _readFailedText: Could not read this save. Try again.
   _backupText: Restored from the backup copy.
+  _lastPlayedLabel: Last played
+  _playtimeLabel: Playtime
+  _noResourcesText: No resources
+  _unlockedText: 'Characters unlocked: {0}'
   _confirmText: Delete slot {0}? This cannot be undone.
   _overwriteConfirmText: Overwrite slot {0}? This cannot be undone.
   _overwriteFailedText: Slot {0} could not be overwritten.
+  _resourceDatabase: {fileID: 11400000, guid: 428825b34955ef547b2aa6531ffc3186, type: 2}
 --- !u!1 &1657078785971205931
 GameObject:
   m_ObjectHideFlags: 0
