@@ -2,20 +2,26 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 /// <summary>
-/// Controller for the main menu.
+/// Controller for the main menu: Play (save slot screen), Options, Quit.
 /// </summary>
-public class MainMenuController : UIControllerBase, ISettingsControllerOwner
+public class MainMenuController : UIControllerBase, ISettingsControllerOwner, ISaveSlotsOwner
 {
     [Header("Buttons (top to bottom)")]
-    public Button NewGameButton;
-    public Button ContinueButton;
+    [FormerlySerializedAs("NewGameButton")]
+    public Button PlayButton;
     public Button OptionsButton;
 
     [Tooltip("Optional. Leave unassigned if the menu has no Quit entry.")]
     public Button QuitButton;
+
+    [Header("Save slots")]
+    [Tooltip("Slot screen opened by Play. While it is open the menu buttons are hidden; it returns control via " +
+             "OnSaveSlotsClosed().")]
+    public SaveSlotsController SaveSlots;
 
     [Header("Options / Settings")]
     [Tooltip("Settings sub-panel opened by the Options button. While it is open the menu buttons are " +
@@ -25,19 +31,15 @@ public class MainMenuController : UIControllerBase, ISettingsControllerOwner
     [Tooltip("The buttons list (hidden while the settings panel is open). Defaults to this object.")]
     public GameObject MenuButtonsRoot;
 
-    [Header("Saves")]
-    [Tooltip("Whether a saved game exists. Until the save system is wired up this stays false and " +
-             "the Continue button is greyed out.")]
-    [SerializeField] private bool _hasSaveData = false;
-
     private GameInputs _inputs;
     private Button[] _buttons;
     private int _focusedIndex = -1;
     private NavRepeatFilter _nav;
     private bool _prevSendNavEvents = true;
 
-    // Index of the Options button in _buttons (NewGame, Continue, Options, Quit).
-    private const int OptionsIndex = 2;
+    // Indices in _buttons (Play, Options, Quit).
+    private const int PlayIndex = 0;
+    private const int OptionsIndex = 1;
 
     private void Awake() => EnsureButtons();
 
@@ -48,14 +50,11 @@ public class MainMenuController : UIControllerBase, ISettingsControllerOwner
         WireButtons(true);
         EnableInput();
 
-        // Continue is unavailable until the save system lands: disabling it greys the label
-        // automatically through the shared label tint (disabled color).
-        if (ContinueButton != null)
-            ContinueButton.interactable = _hasSaveData;
-
-        // Always open on the buttons page, never a leftover settings page.
+        // Always open on the buttons page, never a leftover settings or slot page.
         if (SettingsPanel != null)
             SettingsPanel.gameObject.SetActive(false);
+        if (SaveSlots != null)
+            SaveSlots.gameObject.SetActive(false);
         if (MenuButtonsRoot != null)
             MenuButtonsRoot.SetActive(true);
 
@@ -80,9 +79,11 @@ public class MainMenuController : UIControllerBase, ISettingsControllerOwner
         WireButtons(false);
         DisableInput();
 
-        // If the panel hides while settings is open, close settings too.
+        // If the panel hides while a sub-page is open, close it too.
         if (SettingsPanel != null && SettingsPanel.gameObject.activeSelf)
             SettingsPanel.gameObject.SetActive(false);
+        if (SaveSlots != null && SaveSlots.gameObject.activeSelf)
+            SaveSlots.gameObject.SetActive(false);
 
         if (EventSystem.current != null)
         {
@@ -95,22 +96,33 @@ public class MainMenuController : UIControllerBase, ISettingsControllerOwner
 
     // Actions (also public so they can be invoked from the inspector if needed)
 
-    public void NewGame()
+    public void Play()
     {
-        // Temporary until the save slot screen: slot 1 is loaded, or created when empty.
-        if (!SaveManager.LoadSlot(1) && !SaveManager.CreateSlot(1))
+        if (SaveSlots == null)
         {
-            Debug.LogError("[MainMenuController] Slot 1 can be neither loaded nor created.");
+            Debug.LogWarning("[MainMenuController] No SaveSlots wired — Play does nothing.");
             return;
         }
 
-        if (GameManager.Instance != null)
-            GameManager.Instance.StartNewGame();
+        // Hand off to the slot screen.
+        DisableInput();
+        if (MenuButtonsRoot != null)
+            MenuButtonsRoot.SetActive(false);
+
+        SaveSlots.Open(this);
     }
 
-    public void Continue()
+    /// <summary>Called back by the slot screen when the player goes back to the main menu.</summary>
+    public void OnSaveSlotsClosed()
     {
-        // TODO: load the saved run here once the save system exists. Disabled until then.
+        if (MenuButtonsRoot != null)
+            MenuButtonsRoot.SetActive(true);
+
+        EnableInput();
+
+        _nav.Reset();
+        _focusedIndex = -1;
+        FocusButton(PlayIndex);
     }
 
     public void OpenOptions()
@@ -153,7 +165,7 @@ public class MainMenuController : UIControllerBase, ISettingsControllerOwner
     private void EnsureButtons()
     {
         if (_buttons == null)
-            _buttons = new[] { NewGameButton, ContinueButton, OptionsButton, QuitButton };
+            _buttons = new[] { PlayButton, OptionsButton, QuitButton };
     }
 
     // The buttons have no visible background: each button tints its own TMP label from the shared
@@ -166,8 +178,7 @@ public class MainMenuController : UIControllerBase, ISettingsControllerOwner
 
     private void WireButtons(bool wire)
     {
-        SetListener(NewGameButton, NewGame, wire);
-        SetListener(ContinueButton, Continue, wire);
+        SetListener(PlayButton, Play, wire);
         SetListener(OptionsButton, OpenOptions, wire);
         SetListener(QuitButton, Quit, wire);
     }
@@ -189,7 +200,7 @@ public class MainMenuController : UIControllerBase, ISettingsControllerOwner
     {
         _inputs ??= new GameInputs();
 
-        // Remove before add so a second EnableInput (boot ordering, canvas toggle, settings round-trip)
+        // Remove before add so a second EnableInput (boot ordering, canvas toggle, sub-page round-trip)
         // can't double-subscribe OnNavigate — a doubled handler steps focus twice per push.
         _inputs.UI.Navigate.performed -= OnNavigate;
         _inputs.UI.Submit.performed -= OnSubmit;
