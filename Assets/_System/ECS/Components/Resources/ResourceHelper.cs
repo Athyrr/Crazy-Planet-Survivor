@@ -73,21 +73,4 @@ public static class ResourceHelper
             buffer.AddOrDeduct(cost.Type, -cost.Amount);
         }
     }
-
-    /// <summary>
-    /// Syncs the meta resources buffer back to the Save file and persists to disk.
-    /// Call this after modifying meta resources in a shop.
-    /// </summary>
-    public static void Save(this DynamicBuffer<ResourceBufferElement> metaResources)
-    {
-        var save = SaveManager.GetCurrentSaveAs<Save>();
-        if (save == null) return;
-
-        for (int i = 0; i < save.ressources.Ressources.Length; i++)
-        {
-            save.ressources.Ressources[i] = metaResources.GetAmount((EResourceType)i);
-        }
-
-        SaveManager.ManualSave();
-    }
 }

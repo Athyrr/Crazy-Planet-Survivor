@@ -1,6 +1,5 @@
 using System.Collections;
 using _System.Settings;
-using Unity.Entities;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -26,15 +25,6 @@ public class GameOverUIController : UIControllerBase
     [Tooltip("Button on the summary screen that returns to the lobby. Wired for mouse (onClick) and " +
              "gamepad (auto-selected when the summary appears so Submit/A triggers it).")]
     public Button BackToLobbyButton;
-
-    private EntityManager _entityManager;
-    private EntityQuery _gameStateQuery;
-
-    private void Awake()
-    {
-        _entityManager = World.DefaultGameObjectInjectionWorld.EntityManager;
-        _gameStateQuery = _entityManager.CreateEntityQuery(typeof(GameState));
-    }
 
     private void OnEnable()
     {
@@ -97,22 +87,8 @@ public class GameOverUIController : UIControllerBase
 
     private void KeepPersistantRessources(ResourceBufferElement[] runResources)
     {
-        if (_gameStateQuery.IsEmpty)
-        {
-            Debug.LogWarning("GameState entity not found, cannot persist resources.");
-            return;
-        }
-
-        var gameStateEntity = _gameStateQuery.GetSingletonEntity();
-        var metaResources = _entityManager.GetBuffer<ResourceBufferElement>(gameStateEntity);
-
-        foreach (var res in runResources)
-        {
-            if (res.Value > 0)
-                metaResources.AddOrDeduct(res.Type, res.Value);
-        }
-
-        metaResources.Save();
+        // The run gains go to the save; the change is projected into GameState and written at the end of the frame.
+        SaveManager.Current.Get<EconomySaveSection>().AddRunGains(runResources);
     }
 
     private void SetTextAlpha(float alpha)

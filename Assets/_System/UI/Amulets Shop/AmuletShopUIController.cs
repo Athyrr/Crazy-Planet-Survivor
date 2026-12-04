@@ -96,7 +96,7 @@ public class AmuletShopUIController
         if (!_entityManager.HasBuffer<ResourceBufferElement>(gameStateEntity))
             return false;
 
-        var resources = _entityManager.GetBuffer<ResourceBufferElement>(gameStateEntity);
+        var resources = _entityManager.GetBuffer<ResourceBufferElement>(gameStateEntity, true);
         return resources.HasEnough(GetDataAtIndex(index).PurchaseCost);
     }
 
@@ -119,10 +119,7 @@ public class AmuletShopUIController
         )
             return;
 
-        _entityManager.SetComponentData(
-            gameStateEntity,
-            new EquippedAmulet { DbIndex = _focusedItemIndex }
-        );
+        SaveManager.Current.Get<SelectionSaveSection>().EquipAmulet(GetDataAtIndex(_focusedItemIndex));
     }
 
     protected override int GetStartingIndex()
@@ -161,15 +158,8 @@ public class AmuletShopUIController
         if (IsAmuletUnlocked(_selectedItemIndex))
             return;
 
-        var gameStateEntity = _gameStateQuery.GetSingletonEntity();
-        var metaResources = _entityManager.GetBuffer<ResourceBufferElement>(gameStateEntity);
-        var cost = GetDataAtIndex(_selectedItemIndex).PurchaseCost;
-
-        if (!metaResources.HasEnough(cost))
+        if (!SaveManager.Current.Get<EconomySaveSection>().TrySpend(GetDataAtIndex(_selectedItemIndex).PurchaseCost))
             return;
-
-        metaResources.DeductCost(cost);
-        metaResources.Save(); // todo maybe save only when Application Quit ?
 
         GrantAmulet(_selectedItemIndex);
     }
@@ -181,9 +171,7 @@ public class AmuletShopUIController
     /// </summary>
     private void GrantAmulet(int index)
     {
-        var gameStateEntity = _gameStateQuery.GetSingletonEntity();
-        var unlockedBuffer = _entityManager.GetBuffer<UnlockedAmulet>(gameStateEntity);
-        unlockedBuffer.Add(new UnlockedAmulet { DbIndex = index });
+        SaveManager.Current.Get<UnlocksSaveSection>().Unlock(GetDataAtIndex(index));
 
         RefreshListView();
 
@@ -288,11 +276,7 @@ public class AmuletShopUIController
         if (_gameStateQuery.IsEmpty || _selectedItemIndex == -1)
             return;
 
-        var gameStateEntity = _gameStateQuery.GetSingletonEntity();
-        _entityManager.SetComponentData(
-            gameStateEntity,
-            new EquippedAmulet() { DbIndex = _selectedItemIndex }
-        );
+        SaveManager.Current.Get<SelectionSaveSection>().EquipAmulet(GetDataAtIndex(_selectedItemIndex));
 
         BackToLobby();
     }
@@ -306,7 +290,7 @@ public class AmuletShopUIController
         if (!_entityManager.HasBuffer<UnlockedAmulet>(gameStateEntity))
             return false;
 
-        var unlockedAmulets = _entityManager.GetBuffer<UnlockedAmulet>(gameStateEntity);
+        var unlockedAmulets = _entityManager.GetBuffer<UnlockedAmulet>(gameStateEntity, true);
 
         foreach (UnlockedAmulet unlockedAmulet in unlockedAmulets)
         {

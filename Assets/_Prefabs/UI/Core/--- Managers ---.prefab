@@ -47,7 +47,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 3864760759587551055}
-  - component: {fileID: 4520041433323021548}
+  - component: {fileID: 3485259187696270328}
   m_Layer: 0
   m_Name: Save Manager
   m_TagString: Untagged
@@ -70,7 +70,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1588196221296632418}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &4520041433323021548
+--- !u!114 &3485259187696270328
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -79,9 +79,13 @@ MonoBehaviour:
   m_GameObject: {fileID: 622043345716095454}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f2bb12466f924add99c56e067602c543, type: 3}
+  m_Script: {fileID: 11500000, guid: ea93b83186df4b71a9d4464670a3889d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::_System.Save.SaveManagerExtender
+  m_EditorClassIdentifier: Assembly-CSharp::SaveManager
+  _characters: {fileID: 11400000, guid: b18eb864ea520be4893624ac14c6c17b, type: 2}
+  _amulets: {fileID: 11400000, guid: f41156ceb7477ec4aa478f37886a20cf, type: 2}
+  _metaUpgrades: {fileID: 11400000, guid: 0738c0a8a4ef5664c93014fc08476c15, type: 2}
+  _defaults: {fileID: 11400000, guid: caccba1b4aac27045bd927d27d564742, type: 2}
 --- !u!1 &1684148292155326681
 GameObject:
   m_ObjectHideFlags: 0

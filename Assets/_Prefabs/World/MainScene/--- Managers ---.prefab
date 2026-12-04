@@ -44,7 +44,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1823417565609923377}
-  - component: {fileID: 7276989492276142372}
   m_Layer: 0
   m_Name: Save Manager
   m_TagString: Untagged
@@ -67,18 +66,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 2868595878959632566}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &7276989492276142372
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1625855700921814132}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f2bb12466f924add99c56e067602c543, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::_System.Save.SaveManagerExtender
 --- !u!1 &4643401994297537573
 GameObject:
   m_ObjectHideFlags: 0
@@ -126,8 +113,12 @@ MonoBehaviour:
   LoadingCanvas: {fileID: 0}
   MainMenuCanvas: {fileID: 0}
   _minLoadingTime: 5
+  _loadTimeout: 30
+  _runStartDelay: 5
   _joystickCanvas: {fileID: 0}
   TargetFrameRate: 60
+  _planets: {fileID: 0}
+  StartingState: 10
 --- !u!1 &6528687338875380317
 GameObject:
   m_ObjectHideFlags: 0
@@ -175,6 +166,7 @@ MonoBehaviour:
   HUDController: {fileID: 0}
   UpgradeSelectionController: {fileID: 0}
   GameOverUIController: {fileID: 0}
+  BossAppearMessage: {fileID: 0}
   PausePanel: {fileID: 0}
 --- !u!1 &6795628714144827705
 GameObject:
@@ -228,9 +220,9 @@ MonoBehaviour:
   MetaProgressionController: {fileID: 0}
   _galaxy: {fileID: 0}
   _galaxyPlacements:
-  - PlanetID: 3
+  - Planet: {fileID: 0}
     GalaxyPosition: {x: 4727, y: -9252, z: -1329}
     GalaxyRotation: {x: -20.4, y: 0, z: 6.5}
-  - PlanetID: 4
+  - Planet: {fileID: 0}
     GalaxyPosition: {x: 4727, y: -9252, z: -1329}
     GalaxyRotation: {x: -20.4, y: 0, z: 6.5}

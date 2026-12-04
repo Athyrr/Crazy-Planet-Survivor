@@ -88,7 +88,7 @@ public class ResourceWidgetItem : UIViewItemBase
         if (!_entityManager.HasBuffer<ResourceBufferElement>(sourceEntity))
             return;
 
-        var resources = _entityManager.GetBuffer<ResourceBufferElement>(sourceEntity);
+        var resources = _entityManager.GetBuffer<ResourceBufferElement>(sourceEntity, true);
         int amount = resources.GetAmount(_resourceType);
         if (amount != _lastAmount)
         {

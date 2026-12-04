@@ -85,7 +85,7 @@ public class CharacterShopUIController
         if (!_entityManager.HasBuffer<ResourceBufferElement>(gameStateEntity))
             return false;
 
-        var resources = _entityManager.GetBuffer<ResourceBufferElement>(gameStateEntity);
+        var resources = _entityManager.GetBuffer<ResourceBufferElement>(gameStateEntity, true);
         return resources.HasEnough(GetDataAtIndex(index).PurchaseCost);
     }
 
@@ -108,6 +108,17 @@ public class CharacterShopUIController
         )
             return;
 
+        // The save is the source: the selection is projected into SelectedCharacter at once; the request only respawns.
+        var character = GetDataAtIndex(_focusedItemIndex);
+        var selection = SaveManager.Current.Get<SelectionSaveSection>();
+        if (!selection.SelectCharacter(character))
+        {
+            if (!selection.IsSelected(character))
+                return;
+            // Already the saved choice while GameState shows another character (Sandbox override): project it again.
+            SaveManager.Reproject();
+        }
+
         var requestEntity = _entityManager.CreateEntity();
         _entityManager.AddComponentData(
             requestEntity,
@@ -124,7 +135,7 @@ public class CharacterShopUIController
         if (!_entityManager.HasBuffer<UnlockedCharacter>(gameStateEntity))
             return false;
 
-        var unlockedCharacters = _entityManager.GetBuffer<UnlockedCharacter>(gameStateEntity);
+        var unlockedCharacters = _entityManager.GetBuffer<UnlockedCharacter>(gameStateEntity, true);
 
         foreach (var unlockedCharacter in unlockedCharacters)
         {
@@ -179,18 +190,11 @@ public class CharacterShopUIController
         if (IsCharacterUnlocked(_selectedItemIndex))
             return;
 
-        var gameStateEntity = _gameStateQuery.GetSingletonEntity();
-        var metaResources = _entityManager.GetBuffer<ResourceBufferElement>(gameStateEntity);
-        var cost = GetDataAtIndex(_selectedItemIndex).PurchaseCost;
-
-        if (!metaResources.HasEnough(cost))
+        var character = GetDataAtIndex(_selectedItemIndex);
+        var save = SaveManager.Current;
+        if (!save.Get<EconomySaveSection>().TrySpend(character.PurchaseCost))
             return;
-
-        metaResources.DeductCost(cost);
-        metaResources.Save();
-
-        var unlockedBuffer = _entityManager.GetBuffer<UnlockedCharacter>(gameStateEntity);
-        unlockedBuffer.Add(new UnlockedCharacter { DbIndex = _selectedItemIndex });
+        save.Get<UnlocksSaveSection>().Unlock(character);
 
         _isSelectedItemUnlocked = true;
 
@@ -284,10 +288,7 @@ public class CharacterShopUIController
             return;
         }
 
-        var gameStateEntity = _gameStateQuery.GetSingletonEntity();
-
-        var unlockedBuffer = _entityManager.GetBuffer<UnlockedCharacter>(gameStateEntity);
-        unlockedBuffer.Add(new UnlockedCharacter { DbIndex = index });
+        SaveManager.Current.Get<UnlocksSaveSection>().Unlock(GetDataAtIndex(index));
 
         RefreshListView();
         _animateNextUnlock = true;

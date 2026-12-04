@@ -97,6 +97,13 @@ public class MainMenuController : UIControllerBase, ISettingsControllerOwner
 
     public void NewGame()
     {
+        // Temporary until the save slot screen: slot 1 is loaded, or created when empty.
+        if (!SaveManager.LoadSlot(1) && !SaveManager.CreateSlot(1))
+        {
+            Debug.LogError("[MainMenuController] Slot 1 can be neither loaded nor created.");
+            return;
+        }
+
         if (GameManager.Instance != null)
             GameManager.Instance.StartNewGame();
     }

@@ -11,17 +11,6 @@ public class MetaUpgradesDatabaseSO : ScriptableObject
 
     public MetaUpgradeSO[] Upgrades => _upgrades;
 
-    public MetaUpgradeSO GetUpgrade(ECharacterStat stat)
-    {
-        foreach (var upgrade in _upgrades)
-        {
-            if (upgrade.TargetStat == stat)
-                return upgrade;
-        }
-
-        return null;
-    }
-
     public int Count => _upgrades != null ? _upgrades.Length : 0;
 
     /// <summary>Index of the upgrade whose save Id is <paramref name="id"/>, or -1.</summary>

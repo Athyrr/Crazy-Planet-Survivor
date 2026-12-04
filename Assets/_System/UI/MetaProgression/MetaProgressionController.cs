@@ -1,12 +1,10 @@
-using Unity.Entities;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// Main controller for the Meta-Progression shop UI. Delegates data persistence to
-/// MetaProgressionManager.
+/// Main controller for the Meta-Progression shop UI. Reads and changes the save through MetaUpgradesSaveSection and EconomySaveSection.
 ///
 /// Navigation mirrors the other shops:
 /// <list type="bullet">
@@ -41,9 +39,6 @@ public class MetaProgressionController : MonoBehaviour
              "and close — e.g. grid from left, detail from bottom, title from top, background fades.")]
     [SerializeField] private MonoBehaviour[] _panelAnimators;
 
-    private EntityManager _entityManager;
-    private EntityQuery _gameStateQuery;
-
     private MetaProgressionViewItem[] _gridItems;
 
     private int _focusedIndex = -1;     // hovered / cursor item (highlight + detail preview)
@@ -53,11 +48,8 @@ public class MetaProgressionController : MonoBehaviour
     private bool _navAxisActive;
     private bool _prevSendNavEvents = true;
 
-    private void Awake()
-    {
-        _entityManager = World.DefaultGameObjectInjectionWorld.EntityManager;
-        _gameStateQuery = _entityManager.CreateEntityQuery(typeof(GameState));
-    }
+    private static MetaUpgradesSaveSection Levels => SaveManager.Current.Get<MetaUpgradesSaveSection>();
+    private static EconomySaveSection Economy => SaveManager.Current.Get<EconomySaveSection>();
 
     private void Start()
     {
@@ -108,10 +100,6 @@ public class MetaProgressionController : MonoBehaviour
         if (_detailView != null)
             _detailView.SetController(this);
 
-        // Load data from save into the manager (POO)
-        MetaProgressionManager.LoadFromSave();
-
-        SyncBufferFromManager();
         BuildGrid();
 
         _committedIndex = -1;
@@ -159,14 +147,6 @@ public class MetaProgressionController : MonoBehaviour
         UIPanelGroup.Hide(_panelAnimators, () => gameObject.SetActive(false));
     }
 
-    /// <summary>
-    /// Sync manager data → ECS buffer so ApplyMetaProgressionSystem can read it at run start.
-    /// </summary>
-    private void SyncBufferFromManager()
-    {
-        MetaProgressionManager.SyncToBuffer(_database);
-    }
-
     private void BuildGrid()
     {
         if (_gridContainer == null || _gridItemPrefab == null || _database == null)
@@ -183,7 +163,7 @@ public class MetaProgressionController : MonoBehaviour
             var data = _database.Upgrades[i];
             if (data == null) continue;
 
-            int level = MetaProgressionManager.GetLevel(data.TargetStat);
+            int level = Levels.GetLevel(data);
 
             var item = Instantiate(_gridItemPrefab, _gridContainer);
             item.Init(this, i, data, level, CanAfford(i));
@@ -301,7 +281,7 @@ public class MetaProgressionController : MonoBehaviour
             return;
 
         var data = _database.Upgrades[index];
-        int level = MetaProgressionManager.GetLevel(data.TargetStat);
+        int level = Levels.GetLevel(data);
         _detailView.Refresh(data, level, index, _resourceDatabase);
     }
 
@@ -318,41 +298,23 @@ public class MetaProgressionController : MonoBehaviour
         if (index < 0 || index >= GetItemsCount())
             return;
 
-        if (_entityManager == null)
-            return;
-
         var data = _database.Upgrades[index];
         if (data == null)
             return;
 
-        int currentLevel = MetaProgressionManager.GetLevel(data.TargetStat);
+        int currentLevel = Levels.GetLevel(data);
         int maxLevel = data.BonusPerLevel != null ? data.BonusPerLevel.Length : 5;
 
         if (currentLevel >= maxLevel)
             return;
 
-        if (_gameStateQuery.IsEmptyIgnoreFilter)
+        // Spend, then raise the level: each section call is projected at once and written at the end of the frame.
+        var cost = data.GetCostForLevel(currentLevel);
+        if (cost.Amount > 0 && !Economy.TrySpend(new[] { cost }))
             return;
 
-        var gameStateEntity = _gameStateQuery.GetSingletonEntity();
-
-        // Check resources
-        var cost = data.GetCostForLevel(currentLevel);
-        if (cost.Amount > 0)
-        {
-            var resourceBuffer = _entityManager.GetBuffer<ResourceBufferElement>(gameStateEntity);
-            if (!resourceBuffer.HasEnough(new[] { cost }))
-                return;
-
-            resourceBuffer.DeductCost(new[] { cost });
-            resourceBuffer.Save();
-        }
-
-        // Upgrade in manager + persist + sync
         int newLevel = currentLevel + 1;
-        MetaProgressionManager.SetLevel(data.TargetStat, newLevel);
-        MetaProgressionManager.SaveToDisk();
-        SyncBufferFromManager();
+        Levels.SetLevel(data, newLevel);
 
         // Refresh UI: the purchased item, its detail, and every item's affordability (resources changed).
         RefreshGridItem(index, newLevel);
@@ -368,8 +330,7 @@ public class MetaProgressionController : MonoBehaviour
 
     /// <summary>
     /// Resets the whole meta-progression: refunds every resource spent on purchased levels, then
-    /// clears all upgrade levels back to 0. Persists both resources and levels, re-syncs the ECS
-    /// buffers, and rebuilds the grid.
+    /// clears all upgrade levels back to 0. The save is changed through its sections, and rebuilds the grid.
     ///
     /// Public + parameterless so it can be wired directly to a Button's onClick (UnityEvent), like
     /// PurchaseUpgrade. Executes immediately — no confirmation; wire a confirm popup on the button
@@ -377,42 +338,29 @@ public class MetaProgressionController : MonoBehaviour
     /// </summary>
     public void ResetMetaProgression()
     {
-        if (_database == null || _entityManager == null)
+        if (_database == null)
             return;
 
-        if (_gameStateQuery.IsEmptyIgnoreFilter)
-            return;
-
-        var gameStateEntity = _gameStateQuery.GetSingletonEntity();
-        if (!_entityManager.HasBuffer<ResourceBufferElement>(gameStateEntity))
-            return;
-
-        // 1 + 2. Refund every resource spent on purchased levels. Read the levels BEFORE clearing
-        // them: a stat at level N paid CostPerLevel[0..N-1] (buying N-1 -> N costs CostPerLevel[N-1]).
-        var resourceBuffer = _entityManager.GetBuffer<ResourceBufferElement>(gameStateEntity);
+        // Refund every resource spent on purchased levels, read BEFORE the reset: a stat at level N paid
+        // CostPerLevel[0..N-1] (buying N-1 -> N costs CostPerLevel[N-1]).
+        var refunds = new System.Collections.Generic.List<ResourceCost>();
         for (int u = 0; u < _database.Count; u++)
         {
             var data = _database.Upgrades[u];
             if (data == null || data.CostPerLevel == null)
                 continue;
 
-            int level = MetaProgressionManager.GetLevel(data.TargetStat);
-            int paidLevels = Mathf.Min(level, data.CostPerLevel.Length);
+            int paidLevels = Mathf.Min(Levels.GetLevel(data), data.CostPerLevel.Length);
             for (int i = 0; i < paidLevels; i++)
             {
-                var cost = data.CostPerLevel[i];
-                if (cost.Amount > 0)
-                    resourceBuffer.AddOrDeduct(cost.Type, cost.Amount);
+                if (data.CostPerLevel[i].Amount > 0)
+                    refunds.Add(data.CostPerLevel[i]);
             }
         }
-        resourceBuffer.Save();
+        Economy.Refund(refunds);
+        Levels.ResetLevels(_database.Upgrades);
 
-        // 3. Clear all purchased levels, persist them, and clear the runtime meta buffer.
-        MetaProgressionManager.ResetAll();
-        MetaProgressionManager.SaveToDisk();
-        SyncBufferFromManager();
-
-        // 4. Rebuild the grid (items back to level 0, affordability reflects the refunded resources)
+        // Rebuild the grid (items back to level 0, affordability reflects the refunded resources)
         // and reset navigation / detail focus.
         BuildGrid();
         _committedIndex = -1;
@@ -448,7 +396,7 @@ public class MetaProgressionController : MonoBehaviour
         if (data == null)
             return false;
 
-        int level = MetaProgressionManager.GetLevel(data.TargetStat);
+        int level = Levels.GetLevel(data);
         int maxLevel = data.BonusPerLevel != null ? data.BonusPerLevel.Length : 5;
         if (level >= maxLevel)
             return false; // maxed: no next level to buy
@@ -457,15 +405,7 @@ public class MetaProgressionController : MonoBehaviour
         if (cost.Amount <= 0)
             return true; // free
 
-        if (_gameStateQuery.IsEmptyIgnoreFilter)
-            return false;
-
-        var gameStateEntity = _gameStateQuery.GetSingletonEntity();
-        if (!_entityManager.HasBuffer<ResourceBufferElement>(gameStateEntity))
-            return false;
-
-        var resources = _entityManager.GetBuffer<ResourceBufferElement>(gameStateEntity);
-        return resources.HasEnough(new[] { cost });
+        return Economy.CanAfford(new[] { cost });
     }
 
     public void BackToLobby()

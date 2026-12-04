@@ -33,31 +33,4 @@ public static class MetaProgressionHelper
 
         return 0f;
     }
-
-    /// <summary>
-    /// Sets the purchased level and total bonus for the given stat. Adds a new entry if not found.
-    /// </summary>
-    public static void SetLevel(this DynamicBuffer<MetaProgressionLevelElement> buffer, ECharacterStat stat, int level, float totalBonus)
-    {
-        for (int i = 0; i < buffer.Length; i++)
-        {
-            if (buffer[i].Stat == stat)
-            {
-                buffer[i] = new MetaProgressionLevelElement
-                {
-                    Stat = stat,
-                    Level = level,
-                    TotalBonus = totalBonus
-                };
-                return;
-            }
-        }
-
-        buffer.Add(new MetaProgressionLevelElement
-        {
-            Stat = stat,
-            Level = level,
-            TotalBonus = totalBonus
-        });
-    }
 }

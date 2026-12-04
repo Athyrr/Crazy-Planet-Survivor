@@ -1,479 +1,245 @@
 using System;
-using System.Collections.Generic;
-using System.IO;
-using System.IO.Compression;
-using System.Text;
 using UnityEngine;
 
-
-public static class SaveManager
+/// <summary>
+/// Single entry point of the save: the active save (Current), the slot it belongs to, and when it is written — at the
+/// end of a frame where it changed, and forced on lobby arrival, run end, application quit and the pause menu's Save
+/// button. Before a slot is chosen (main menu, Sandbox started from the menu, a debug StartingState) Current is a new
+/// save in memory built from SaveDefaults, never written. Changes are projected into GameState at once by
+/// GameStateSync; no screen writes the disk itself.
+/// </summary>
+[DefaultExecutionOrder(-90)]
+public sealed class SaveManager : MonoBehaviour
 {
-    #region Consts & Utils
+    [Header("Databases (the assets the bakers and the shops use)")]
+    [SerializeField] private CharactersDatabaseSO _characters;
+    [SerializeField] private AmuletsDatabaseSO _amulets;
+    [SerializeField] private MetaUpgradesDatabaseSO _metaUpgrades;
 
-    private const string SaveDirectoryName = "Saves";
-    private static string SaveDirectoryPath => Application.persistentDataPath + "/" + SaveDirectoryName + "/";
-    private static string GuestSaveDirectoryPath => Application.persistentDataPath + "/" + SaveDirectoryName + "/Guest/";
+    [Header("New save")]
+    [SerializeField] private SaveDefaults _defaults;
 
-    private const string SaveFilePrefix = "SAVE_";
-    private const string TextExtension = ".txt";
-    private const string ArchiveEntryName = "save";
+    public static SaveData Current { get; private set; }
 
-    #endregion
+    /// <summary>1 to SaveStorage.SlotCount, or 0 when Current is the unsaved in-memory new save.</summary>
+    public static int ActiveSlot { get; private set; }
 
+    public static SaveCatalog Catalog { get; private set; }
+    public static SaveStorage Storage { get; private set; }
 
-    #region Save Directory
+    /// <summary>The last write attempt failed; the next forced write retries.</summary>
+    public static bool LastWriteFailed { get; private set; }
 
-    private static DirectoryInfo _saveDirectoryInfo;
-    private static DirectoryInfo SaveDirectoryInfo
+    /// <summary>Raised after every disk write attempt: true on success.</summary>
+    public static event Action<bool> Written;
+
+    private static GameStateSync _sync;
+    private static double _pendingPlayTime;
+    private static SaveManager _instance;
+
+    // ---------- Host lifecycle ----------
+
+    private void Awake()
     {
-        get
+        if (_instance != null && _instance != this)
         {
-            if (_saveDirectoryInfo == null)
-                GetOrCreateSaveDirectory();
-
-            return _saveDirectoryInfo;
+            Debug.LogError("[SaveManager] A second SaveManager was found: it is disabled.", this);
+            enabled = false;
+            return;
         }
-        set { _saveDirectoryInfo = value; }
+        _instance = this;
+        if (_defaults == null)
+            Debug.LogError("[SaveManager] No SaveDefaults assigned.", this);
+
+        var catalog = new SaveCatalog(_characters, _amulets, _metaUpgrades, _defaults);
+        catalog.Validate();
+        _sync = new GameStateSync(catalog);
+        Initialize(new SaveStorage(SaveStorage.DefaultRoot), catalog);
+        Application.quitting += OnQuitting;
     }
 
-    private static DirectoryInfo GetOrCreateSaveDirectory()
+    private void OnEnable()
     {
-        if (_saveDirectoryInfo == null)
-        {
-            if (!Directory.Exists(SaveDirectoryPath))
-            {
-                Directory.CreateDirectory(SaveDirectoryPath);
-            }
-
-            string path = GuestSaveDirectoryPath;
-
-            if (!Directory.Exists(path))
-            {
-                SaveDirectoryInfo = Directory.CreateDirectory(path);
-            }
-            else
-            {
-                SaveDirectoryInfo = Directory.GetParent(path);
-            }
-
-            Debug.Log(SaveDirectoryInfo.FullName);
-
-            // Get old saves back
-            DirectoryInfo oldSaveFolderDirectoryInfo = null;
-            oldSaveFolderDirectoryInfo = Directory.GetParent(SaveDirectoryPath);
-
-            if (oldSaveFolderDirectoryInfo != null)
-            {
-                foreach (var file in oldSaveFolderDirectoryInfo.EnumerateFiles())
-                {
-                    if (file.Exists && file.Name.StartsWith(SaveFilePrefix))
-                    {
-                        var newPath = GetSaveFileFullName(GetSaveFilenameFromFileInfo(file));
-                        if (!File.Exists(newPath))
-                        {
-                            try
-                            {
-                                Debug.Log("move " + file.FullName + " to " + newPath);
-                                file.MoveTo(newPath);
-                            }
-                            catch (Exception e)
-                            {
-                                Debug.LogException(e);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        return SaveDirectoryInfo;
+        if (GameManager.Instance != null)
+            GameManager.Instance.OnGameStateChanged += OnGameStateChanged;
     }
 
-#endregion
-
-    #region Save Files
-
-    private static List<FileInfo> m_saveFiles = new();
-    public static int SaveFilesCount => m_saveFiles.Count;
-
-    /// <summary>
-    /// Fetches all save files in the save directory and sorts them by last access time.
-    /// </summary>
-    private static void FetchSaveFiles()
+    private void OnDisable()
     {
-        if (SaveDirectoryInfo != null)
-        {
-            m_saveFiles.Clear();
-
-            foreach (var file in SaveDirectoryInfo.EnumerateFiles())
-            {
-                if (file.Exists && file.Name.StartsWith(SaveFilePrefix))
-                {
-                    try
-                    {
-                        if (string.IsNullOrEmpty(file.Extension))
-                        {
-                            // var saveFileInfo = new SaveFileInfo(file);
-                            m_saveFiles.Add(file);
-                        }
-                        else if (file.Extension == TextExtension)
-                        {
-                            // Get content
-                            var path = file.FullName.Replace(TextExtension, "");
-                            var content = File.ReadAllText(file.FullName);
-                            // Delete
-                            file.Delete();
-                            // Create new zip
-                            var fileInfo = CreateNewSaveFile(path, content, false);
-                            // var saveFileInfo = new SaveFileInfo(fileInfo);
-                            m_saveFiles.Add(file);
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        Debug.LogException(e);
-                    }
-                }
-            }
-
-            m_saveFiles.Sort((f1, f2) => -f1.LastWriteTime.CompareTo(f2.LastWriteTime));
-        }
+        if (GameManager.Instance != null)
+            GameManager.Instance.OnGameStateChanged -= OnGameStateChanged;
     }
 
-    private static FileInfo CreateNewSaveFile(string content)
+    private void OnDestroy()
     {
-        var now = DateTime.Now;
-        var path = GetSaveFileFullName(now.Year.ToString() + now.Month.ToString() + now.Day.ToString() + now.Hour.ToString() + now.Minute.ToString() + now.Second.ToString());
-
-        return CreateNewSaveFile(path, content, true);
+        if (_instance != this)
+            return;
+        Application.quitting -= OnQuitting;
+        _sync = null;
+        Shutdown();
+        _instance = null;
     }
-    private static FileInfo CreateNewSaveFile(string path, string content, bool setCurrent)
+
+    private void Update()
     {
-        if (!File.Exists(path))
-        {
-            try
-            {
-                using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
-                {
-                    var entry = archive.CreateEntry(ArchiveEntryName);
-
-                    using (var stream = entry.Open())
-                    {
-                        stream.Write(Encoding.UTF8.GetBytes(content));
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                Debug.LogException(e);
-                return null;
-            }
-        }
-
-        var newSaveFile = new FileInfo(path);
-        if (setCurrent) SetCurrentSaveFile(newSaveFile);
-        Debug.Log("New save file :\n" + newSaveFile.FullName);
-        return newSaveFile;
+        AddPlayTime(Time.unscaledDeltaTime);
+        // Covers the GameState entity appearing (subscene streamed in) or being replaced (live rebake).
+        _sync?.Tick(Current);
     }
 
-    #endregion
+    private void LateUpdate() => Flush();
 
-    #region Save File Access
+    private void OnApplicationQuit() => WriteOnQuit("OnApplicationQuit");
 
-    private static bool ReadSaveFile(string path, out string content)
+    private static void OnQuitting() => WriteOnQuit("Application.quitting");
+
+    private static void WriteOnQuit(string hook)
     {
-        content = null;
-
-        if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
-        {
-            if (path.EndsWith(TextExtension))
-            {
-                Debug.Log("The file at this path is a text, " + path);
-
-                try
-                {
-                    content = File.ReadAllText(path);
-                }
-                catch (Exception e)
-                {
-                    content = null;
-                    Debug.LogException(e);
-                }
-            }
-
-            else
-            {
-                try
-                {
-                    using (var input = new FileStream(path, FileMode.Open, FileAccess.Read))
-                    {
-                        using (var archive = new ZipArchive(input, ZipArchiveMode.Read))
-                        {
-                            var entry = archive.GetEntry(ArchiveEntryName);
-
-                            if (entry != null)
-                            {
-                                using (var stream = entry.Open())
-                                {
-                                    using (var memoryStream = new MemoryStream())
-                                    {
-                                        stream.CopyTo(memoryStream);
-                                        content = Encoding.UTF8.GetString(memoryStream.ToArray());
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                catch (Exception e)
-                {
-                    content = null;
-                    Debug.LogException(e);
-                }
-            }
-
-            return !string.IsNullOrWhiteSpace(content)
-                    && content.StartsWith('{')
-                    && content.EndsWith('}');
-        }
-        return false;
+        bool wrote = ForceWrite();
+        var world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
+        Debug.Log($"[SaveManager] {hook}: slot={ActiveSlot} wrote={wrote} world={(world != null && world.IsCreated)}");
     }
 
-    private static bool WriteSaveFile(string path, string content)
+    // Lobby covers ReturnToLobby and every shop exit (and drops a Sandbox override of GameState); GameOver comes
+    // before the run gains are added, which the end-of-frame write then picks up.
+    private static void OnGameStateChanged(EGameState state)
     {
-        if (!string.IsNullOrWhiteSpace(path))
-        {
-            try
-            {
-                using (var archive = ZipFile.Open(path, ZipArchiveMode.Update))
-                {
-                    var formerEntry = archive.GetEntry(ArchiveEntryName);
-                    if (formerEntry != null) formerEntry.Delete();
-
-                    var entry = archive.CreateEntry(ArchiveEntryName);
-
-                    using (var stream = entry.Open())
-                    {
-                        stream.Write(Encoding.UTF8.GetBytes(content));
-                    }
-                }
-                return true;
-            }
-            catch (Exception e)
-            {
-                Debug.LogException(e);
-                return false;
-            }
-        }
-        return false;
+        if (state == EGameState.Lobby)
+            Reproject();
+        if (state == EGameState.Lobby || state == EGameState.GameOver)
+            ForceWrite();
     }
 
-    private static bool DeleteSaveFile(string path)
+    // ---------- API ----------
+
+    /// <summary>Sets up the static state with an unsaved new save. Called by Awake, and by EditMode tests.</summary>
+    public static void Initialize(SaveStorage storage, SaveCatalog catalog)
     {
-        if (File.Exists(path))
-        {
-            try
-            {
-                File.Delete(path);
-                return true;
-            }
-            catch (Exception e)
-            {
-                Debug.LogException(e);
-            }
-        }
-        return false;
+        Storage = storage;
+        Catalog = catalog;
+        SetCurrent(SaveData.CreateNew(catalog != null ? catalog.Defaults : null), 0);
     }
 
-    private static bool RenameSaveFile(string path, string newName)
+    public static void Shutdown()
     {
-        if (File.Exists(path))
-        {
-            var newPath = GetSaveFileFullName(newName);
-
-            if (!File.Exists(newPath))
-            {
-                try
-                {
-                    File.Move(path, newPath);
-                    return true;
-                }
-                catch (Exception e)
-                {
-                    Debug.LogException(e);
-                }
-            }
-        }
-        return false;
+        SetCurrent(null, 0);
+        Storage = null;
+        Catalog = null;
     }
 
-    #endregion
+    public static SaveSlot ReadSlot(int slot)
+        => Storage != null && IsValidSlot(slot) ? Storage.ReadSlot(slot, Catalog) : SaveSlot.Empty(slot);
 
-    #region Save Files Management
-
-    private static void Refresh()
+    /// <summary>Starts a new save in an empty slot, writes it at once and makes it active. False when the slot is not
+    /// empty or the write failed.</summary>
+    public static bool CreateSlot(int slot)
     {
-        GetOrCreateSaveDirectory();
-        FetchSaveFiles();
+        if (Storage == null || !IsValidSlot(slot) || ReadSlot(slot).State != ESaveSlotState.Empty)
+            return false;
+        ForceWrite();
+        var data = SaveData.CreateNew(Catalog != null ? Catalog.Defaults : null);
+        if (!WriteNow(slot, data, 0))
+            return false;
+        SetCurrent(data, slot);
+        return true;
     }
 
-    private static string SelectedSaveFile { get; set; }
-    public static void SetCurrentSaveFile(FileInfo fileInfo)
+    /// <summary>Makes a slot's save active (from its backup when save.json is unreadable). False when empty or damaged.</summary>
+    public static bool LoadSlot(int slot)
     {
-        if (fileInfo == null)
-        {
-            SelectedSaveFile = null;
-        }
-        else
-        {
-            SelectedSaveFile = fileInfo.FullName;
-        }
+        if (Storage == null || !IsValidSlot(slot))
+            return false;
+        ForceWrite();
+        var status = Storage.Load(slot, Catalog != null ? Catalog.Defaults : null, true, out var data);
+        if (status != SaveLoadStatus.Loaded && status != SaveLoadStatus.LoadedFromBackup)
+            return false;
+        SetCurrent(data, slot);
+        return true;
     }
 
-    #endregion
-
-    #region Save Files Utility
-
-    private static string GetSaveFileFullName(string filename)
+    /// <summary>Deletes a slot's files. Deleting the active slot falls back to an unsaved new save.</summary>
+    public static bool DeleteSlot(int slot)
     {
-        return SaveDirectoryInfo.FullName + "/" + SaveFilePrefix + filename; // No extension
+        if (Storage == null || !IsValidSlot(slot) || !Storage.Delete(slot))
+            return false;
+        if (slot == ActiveSlot)
+            SetCurrent(SaveData.CreateNew(Catalog != null ? Catalog.Defaults : null), 0);
+        return true;
     }
-    public static string GetSaveFilenameFromFileInfo(FileInfo fileInfo)
+
+    /// <summary>End-of-frame write: once, and only when something changed since the last write.</summary>
+    public static bool Flush()
     {
-        var name = fileInfo.Name;
-        if (!string.IsNullOrWhiteSpace(fileInfo.Extension))
-        {
-            name = name.Replace(fileInfo.Extension, "");
-        }
-        return name.Replace(SaveFilePrefix, "");
+        if (Current == null || ActiveSlot == 0 || !Current.IsDirty)
+            return false;
+        return WriteActive();
     }
 
-    #endregion
-
-
-    #region Save Access
-
-    public static Save CurrentSave { get; private set; }
-    public static T GetCurrentSaveAs<T>() where T : Save
+    /// <summary>Forced write (lobby, run end, quit, Save button): when something changed, after a failed write, or
+    /// with at least one second of play time pending. Otherwise nothing.</summary>
+    public static bool ForceWrite()
     {
-        if (CurrentSave is T t) return t;
-        return null;
+        if (Current == null || ActiveSlot == 0)
+            return false;
+        if (!Current.IsDirty && !LastWriteFailed && _pendingPlayTime < 1.0)
+            return false;
+        return WriteActive();
     }
 
-    #endregion
+    /// <summary>Rewrites the projection of Current into GameState now, even without a change (drops a Sandbox override).</summary>
+    public static void Reproject() => _sync?.Push(Current);
 
-    #region Save Loading
-    public static void LoadSelectedSave()
+    /// <summary>Adds play time to the active save without marking it changed; folded in at the next write.</summary>
+    public static void AddPlayTime(double seconds)
     {
-        Refresh();
-     
-        if (SelectedSaveFile == null && m_saveFiles.Count > 0)
-            SelectedSaveFile = m_saveFiles[0].FullName;
-        
-        if (LoadSave(SelectedSaveFile, out var save))
-        {
-            CurrentSave = save;
-        }
-        else
-        {
-            CurrentSave = Modifier != null ? Modifier.CreateSave() : new Save();
-        }
+        if (ActiveSlot != 0 && seconds > 0)
+            _pendingPlayTime += seconds;
     }
 
-    public static bool LoadSave(string path, out Save save)
+    // ---------- Internals ----------
+
+    private static bool IsValidSlot(int slot) => slot >= 1 && slot <= SaveStorage.SlotCount;
+
+    private static bool WriteActive()
     {
-        if (ReadSaveFile(path, out var content))
-        {
-            try
-            {
-                save = Modifier != null ? Modifier.ReadSaveFromFile(content) : JsonUtility.FromJson<Save>(content);
-// #if !UNITY_EDITOR
-//                 if (save != null && save.version != GameStateSettings.GameVersion) return false;
-// #endif
-            }
-            catch (Exception e)
-            {
-                Debug.LogException(e);
-                save = null;
-            }
-            return save != null;
-        }
-        save = null;
-        return false;
+        long whole = (long)Math.Floor(_pendingPlayTime);
+        _pendingPlayTime -= whole;
+        return WriteNow(ActiveSlot, Current, whole);
     }
 
-#endregion
-
-    #region Save Writing
-    
-    public static void AutoSaveAfterClassicUpdate()
+    private static bool WriteNow(int slot, SaveData data, long playSeconds)
     {
-        // Updater.OneShotAfterClassicUpdate += AutoSave;
+        data.Get<SummarySaveSection>().RecordPlaySession(playSeconds, DateTime.UtcNow);
+        bool written = Storage.Write(slot, data);
+        LastWriteFailed = !written;
+        // Cleared even on failure, so a failing disk is not retried every frame; the next forced write retries.
+        data.ClearDirty();
+        Written?.Invoke(written);
+        return written;
     }
-    
-    /// <summary>
-    /// Save on the selected save if not null, create new save if null
-    /// </summary>
-    public static void ManualSave()
+
+    private static void SetCurrent(SaveData data, int slot)
     {
-        if (!string.IsNullOrWhiteSpace(SelectedSaveFile))
-        {
-            WriteSaveFile(SelectedSaveFile, GetSaveContent());
-        }
-        else
-        {
-            CreateNewSaveFile(GetSaveContent());
-        }
+        if (Current != null)
+            Current.Changed -= OnCurrentChanged;
+        Current = data;
+        ActiveSlot = data != null ? slot : 0;
+        _pendingPlayTime = 0;
+        LastWriteFailed = false;
+        if (Current != null)
+            Current.Changed += OnCurrentChanged;
+        _sync?.Push(Current);
     }
 
-    private static string GetSaveContent()
-    {
-        // CurrentSave.saveType = saveType;
-        // CurrentSave.version = GameStateSettings.GameVersion;
-        // return Modifier != null ? Modifier.GetSaveContent() : JsonUtility.ToJson(CurrentSave);
-        
-
-        
-        return JsonUtility.ToJson(CurrentSave);
-    }
-
-    #endregion
-
-    #region Save Modifications
-
-    public static void DeleteSelectedSaveFile()
-    {
-        DeleteSaveFile(SelectedSaveFile);
-    }
-    public static void CreateNewEmptySaveFile()
-    {
-        CreateNewSaveFile("");
-    }
-    public static void RenameSaveFile(FileInfo fileInfo, string newName)
-    {
-        RenameSaveFile(fileInfo.FullName, newName);
-    }
-
-    #endregion
-    
-    #region Modifier
-
-    public static ISaveManagerModifier Modifier { get; set; }
-
-    #endregion
-
-    #region Editor
+    // The shops re-read GameState in the same frame as a purchase: the projection cannot wait for the end of the frame.
+    private static void OnCurrentChanged() => _sync?.Push(Current);
 
 #if UNITY_EDITOR
-    
     [UnityEditor.MenuItem("Tools/Save/Open save directory")]
     private static void OpenSaveDirectory()
     {
-        GetOrCreateSaveDirectory();
-        UnityEditor.EditorUtility.RevealInFinder(SaveDirectoryPath);
+        System.IO.Directory.CreateDirectory(SaveStorage.DefaultRoot);
+        UnityEditor.EditorUtility.RevealInFinder(SaveStorage.DefaultRoot);
     }
-    
 #endif
-
-    #endregion
 }
