@@ -26,11 +26,6 @@ public partial struct CharacterSelectionSystem : ISystem
         if (!SystemAPI.TryGetSingletonEntity<SelectCharacterRequest>(out var selectCharacterRequestEntity))
             return;
 
-        if (!SystemAPI.TryGetSingletonEntity<SelectedCharacter>(out var selectedCharacterDataEntity))
-            return;
-
-        var selectedCharacterData = SystemAPI.GetComponent<SelectedCharacter>(selectedCharacterDataEntity);
-
         var request = SystemAPI.GetComponent<SelectCharacterRequest>(selectCharacterRequestEntity);
 
         var ecbSingleton = SystemAPI.GetSingleton<EndSimulationEntityCommandBufferSystem.Singleton>();
@@ -39,61 +34,20 @@ public partial struct CharacterSelectionSystem : ISystem
         var databaseEntity = SystemAPI.GetSingletonEntity<CharactersDatabase>();
         var charactersBuffer = SystemAPI.GetBuffer<CharacterPrefabBufferElement>(databaseEntity);
 
-        //if (request.CharacterIndex >= 0 && request.CharacterIndex < charactersBuffer.Length)
-        //{
-        //    var selectedCharacterPrefab = charactersBuffer[request.CharacterIndex].CharacterPrefabEntity;
-
-        //    if (SystemAPI.TryGetSingletonEntity<Player>(out var currentPlayer))
-        //    {
-        //        // Store current player position
-        //        var currentPlayerTransform = SystemAPI.GetComponent<LocalTransform>(currentPlayer);
-
-        //        // Destroy current player
-        //        ecb.DestroyEntity(currentPlayer);
-
-        //        // Instantiate selected character
-        //        var selectedPlayer = ecb.Instantiate(selectedCharacterPrefab);
-
-        //        // Set position
-        //        ecb.SetComponent(selectedPlayer, currentPlayerTransform);
-        //    }
-        //    // If no player yet
-        //    else
-        //    {
-        //        var newPlayer = ecb.Instantiate(selectedCharacterPrefab);
-        //        ecb.SetComponent(newPlayer, LocalTransform.FromPosition(0, 50.5f, 0)); // auto scale to 1
-        //    }
-
-        //    ecb.SetComponent(selectedCharacterDataEntity, new SelectedCharacterData
-        //    {
-        //        CharacterIndex = request.CharacterIndex,
-        //        CharacterPrefab = selectedCharacterPrefab
-        //    });
-        //}
-
-        if (request.CharacterIndex >= 0 && request.CharacterIndex < charactersBuffer.Length)
+        // SelectedCharacter is written by GameStateSync (managed) before the request is sent: this system only
+        // replaces the current player, which PlayerSpawnerSystem respawns from SelectedCharacter at the same place.
+        if (request.CharacterIndex >= 0 && request.CharacterIndex < charactersBuffer.Length
+            && SystemAPI.TryGetSingletonEntity<Player>(out var currentPlayer))
         {
-            var selectedPrefab = charactersBuffer[request.CharacterIndex].CharacterPrefabEntity;
-            var selectedDataEntity = SystemAPI.GetSingletonEntity<SelectedCharacter>();
+            var transform = SystemAPI.GetComponent<LocalTransform>(currentPlayer);
+            state.EntityManager.DestroyEntity(currentPlayer);
 
-            SystemAPI.SetComponent(selectedDataEntity, new SelectedCharacter
+            var forcePositionEntity = state.EntityManager.CreateEntity();
+            state.EntityManager.AddComponentData(forcePositionEntity, new ForceSpawnPosition
             {
-                DbIndex = request.CharacterIndex,
+                Position = transform.Position,
+                Rotation = transform.Rotation
             });
-
-            if (SystemAPI.TryGetSingletonEntity<Player>(out var currentPlayer))
-            {
-                var transform = SystemAPI.GetComponent<LocalTransform>(currentPlayer);
-                state.EntityManager.DestroyEntity(currentPlayer);
-
-                var forcePositionEntity = state.EntityManager.CreateEntity();
-                state.EntityManager.AddComponentData(forcePositionEntity, new ForceSpawnPosition
-                {
-                    Position = transform.Position,
-                    Rotation = transform.Rotation
-                });
-
-            }
         }
 
         ecb.DestroyEntity(selectCharacterRequestEntity);
