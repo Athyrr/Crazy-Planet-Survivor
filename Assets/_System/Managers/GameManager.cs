@@ -87,13 +87,13 @@ public class GameManager : MonoBehaviour
     private void Start()
     {
         // Boot straight to the main menu. The lobby (and the rest of the run content) is only
-        // streamed in once the player presses New Game (see StartNewGame).
+        // streamed in once a save slot is active: Continue, or a Create / Load on the slot screen (see StartNewGame).
         ChangeState(StartingState);
     }
 
     /// <summary>
-    /// Entry point for the main menu's "New Game" button: streams the lobby planet scene and
-    /// enters the Lobby state.
+    /// Called once a save slot is active (the main menu's Continue, or a Create / Load on the slot screen):
+    /// streams the lobby planet scene and enters the Lobby state.
     /// </summary>
     public void StartNewGame()
     {

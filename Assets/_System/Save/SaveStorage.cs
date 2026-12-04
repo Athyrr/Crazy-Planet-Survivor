@@ -40,8 +40,13 @@ public sealed class SaveStorage
     /// used, so the next write cannot make the corrupt file the backup.
     /// </summary>
     public SaveLoadStatus Load(int slot, SaveDefaults defaults, bool setAsideCorrupt, out SaveData data)
+        => Load(slot, defaults, setAsideCorrupt, out data, out _);
+
+    // readFailed: the slot is Damaged only because a file could not be read at all; its content was never seen.
+    private SaveLoadStatus Load(int slot, SaveDefaults defaults, bool setAsideCorrupt, out SaveData data, out bool readFailed)
     {
         data = null;
+        readFailed = false;
         string main = SavePath(slot);
         string backup = BackupPath(slot);
         bool hasMain = File.Exists(main);
@@ -57,12 +62,17 @@ public sealed class SaveStorage
             data = null;
             // An unread file says nothing about its content: never fall back on the backup or move anything.
             if (mainIoFailed || status == SaveParseStatus.TooNew)
+            {
+                readFailed = mainIoFailed;
                 return SaveLoadStatus.Damaged;
+            }
         }
 
-        if (!hasBackup || TryRead(backup, defaults, out data, out _) != SaveParseStatus.Ok)
+        bool backupIoFailed = false;
+        if (!hasBackup || TryRead(backup, defaults, out data, out backupIoFailed) != SaveParseStatus.Ok)
         {
             data = null;
+            readFailed = backupIoFailed;
             return SaveLoadStatus.Damaged;
         }
 
@@ -117,16 +127,17 @@ public sealed class SaveStorage
         }
     }
 
-    /// <summary>The card of a slot, read without modifying any file.</summary>
+    /// <summary>The card of a slot, read without modifying any file. A slot whose files could not be read at all is
+    /// SaveSlot.Unread, told apart from damaged content.</summary>
     public SaveSlot ReadSlot(int slot, SaveCatalog catalog)
     {
-        var status = Load(slot, catalog != null ? catalog.Defaults : null, false, out var data);
+        var status = Load(slot, catalog != null ? catalog.Defaults : null, false, out var data, out bool readFailed);
         switch (status)
         {
             case SaveLoadStatus.Empty:
                 return SaveSlot.Empty(slot);
             case SaveLoadStatus.Damaged:
-                return SaveSlot.Damaged(slot);
+                return readFailed ? SaveSlot.Unread(slot) : SaveSlot.Damaged(slot);
             default:
                 return SaveSlot.Valid(slot, data, status == SaveLoadStatus.LoadedFromBackup, catalog);
         }

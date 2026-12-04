@@ -15,6 +15,10 @@ public sealed class SaveSlot
     /// <summary>save.json was unreadable: the backup copy was read instead.</summary>
     public bool FromBackup { get; }
 
+    /// <summary>Damaged only because a file of the slot could not be read at all (locked, permissions): its content
+    /// was never seen and may be fine on a later read. Nothing can be done with such a slot until then.</summary>
+    public bool ReadFailed { get; private set; }
+
     public DateTime CreatedAt { get; }
     public DateTime LastPlayedAt { get; }
     public long PlayTimeSeconds { get; }
@@ -42,6 +46,14 @@ public sealed class SaveSlot
 
     public static SaveSlot Damaged(int number)
         => new SaveSlot(number, ESaveSlotState.Damaged, false, default, default, 0, NoResources, 0);
+
+    /// <summary>A slot whose files could not be read right now: State is Damaged and ReadFailed is true.</summary>
+    public static SaveSlot Unread(int number)
+    {
+        var slot = new SaveSlot(number, ESaveSlotState.Damaged, false, default, default, 0, NoResources, 0);
+        slot.ReadFailed = true;
+        return slot;
+    }
 
     public static SaveSlot Valid(int number, SaveData data, bool fromBackup, SaveCatalog catalog)
     {

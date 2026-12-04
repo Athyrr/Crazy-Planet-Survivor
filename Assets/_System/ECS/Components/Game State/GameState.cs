@@ -21,7 +21,7 @@ public enum EGameState
     AmuletShop,
     MetaProgression,
 
-    // Entry state shown on launch (logo + Play / Options) before any planet
+    // Entry state shown on launch (logo + Continue / New Game / Load / Options / Quit) before any planet
     // content is streamed in. Appended last to keep existing enum values stable.
     MainMenu,
 

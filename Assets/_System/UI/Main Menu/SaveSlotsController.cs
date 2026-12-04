@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -15,12 +16,24 @@ public interface ISaveSlotsOwner
     void OnSaveSlotsClosed();
 }
 
+/// <summary>What the save slot screen is opened for.</summary>
+public enum SaveSlotsMode
+{
+    /// <summary>Start a save: an empty card creates it at once, a filled card is overwritten after a confirmation.</summary>
+    NewGame,
+
+    /// <summary>Load a save: a filled card loads or deletes it, a damaged card can only be deleted.</summary>
+    Load,
+}
+
 /// <summary>
-/// Save slot screen opened by the main menu's Play: three cards. An empty card creates a save ("New Game"); a
-/// filled card shows its summary and loads it; a filled or damaged card offers "Delete" behind a confirmation. Choosing
-/// a slot enters the lobby. Explicit input like the other menus: Navigate moves the focus (left/right between cards,
-/// up/down inside a card, left/right in the confirmation), Submit activates it, Cancel closes the confirmation or goes
-/// back to the main menu. The cards are built in code with CpUISettings colors on first open.
+/// Save slot screen opened by the main menu's New Game and Load: three cards. New Game mode: an empty card creates a
+/// save at once, a filled card is overwritten behind a confirmation, a damaged card is greyed. Load mode: a filled card
+/// loads its save, a filled or damaged card offers "Delete" behind a confirmation, an empty card is greyed. A slot whose
+/// files could not be read right now is greyed in both modes. Choosing a slot enters the lobby. Explicit input like the
+/// other menus: Navigate moves the focus (left/right between the cards that have something to press, up/down inside a
+/// card, left/right in the confirmation), Submit activates it, Cancel closes the confirmation or goes back to the main
+/// menu. The cards are built in code with CpUISettings colors on first open and re-read on every open.
 /// </summary>
 public sealed class SaveSlotsController : UIControllerBase
 {
@@ -29,15 +42,23 @@ public sealed class SaveSlotsController : UIControllerBase
     [SerializeField] private string _newGameLabel = "New Game";
     [SerializeField] private string _loadLabel = "Load";
     [SerializeField] private string _deleteLabel = "Delete";
+    [SerializeField] private string _overwriteLabel = "Overwrite";
     [SerializeField] private string _cancelLabel = "Cancel";
     [SerializeField] private string _emptyText = "Empty";
     [SerializeField] private string _damagedText = "Damaged save: it can only be deleted.";
+    [SerializeField] private string _damagedNewGameText = "Damaged save: delete it from Load.";
+    [SerializeField] private string _readFailedText = "Could not read this save. Try again.";
     [SerializeField] private string _backupText = "Restored from the backup copy.";
     [SerializeField] private string _confirmText = "Delete slot {0}? This cannot be undone.";
+    [SerializeField] private string _overwriteConfirmText = "Overwrite slot {0}? This cannot be undone.";
+    [SerializeField] private string _overwriteFailedText = "Slot {0} could not be overwritten.";
+
+    private enum ConfirmKind { Delete, Overwrite }
 
     private sealed class Card
     {
         public int Slot;
+        public TextMeshProUGUI Title;
         public TextMeshProUGUI Body;
         public Button Primary;
         public TextMeshProUGUI PrimaryLabel;
@@ -48,23 +69,57 @@ public sealed class SaveSlotsController : UIControllerBase
     private readonly List<Card> _cards = new List<Card>();
     private GameObject _confirmRoot;
     private TextMeshProUGUI _confirmLabel;
-    private Button _confirmDelete;
+    private Button _confirmAction;
+    private TextMeshProUGUI _confirmActionLabel;
     private Button _confirmCancel;
+    private TextMeshProUGUI _status;
 
     private ISaveSlotsOwner _owner;
+    private SaveSlotsMode _mode;
     private GameInputs _inputs;
     private NavRepeatFilter _nav;
     private bool _prevSendNavEvents = true;
-    private int _focusCard;
+    private int _focusCard;         // -1 = no card has anything to press
     private int _focusRow;          // 0 = primary button, 1 = delete button
-    private int _confirmSlot = -1;  // slot awaiting the delete confirmation, -1 = none
-    private bool _confirmOnDelete;  // focus inside the confirmation
+    private int _confirmSlot = -1;  // slot awaiting a confirmation, -1 = none
+    private ConfirmKind _confirmKind;
+    private bool _confirmOnAction;  // focus on the confirmation's Delete / Overwrite button; false = Cancel
     private bool _starting;
 
-    public void Open(ISaveSlotsOwner owner)
+    public void Open(ISaveSlotsOwner owner, SaveSlotsMode mode)
     {
         _owner = owner;
+        _mode = mode;
         gameObject.SetActive(true);
+    }
+
+    /// <summary>The valid slot played most recently, or 0 when no slot is valid. On a tie the first in the list wins.</summary>
+    public static int MostRecentValidSlot(IReadOnlyList<SaveSlot> slots)
+    {
+        int best = 0;
+        var bestPlayedAt = DateTime.MinValue;
+        if (slots == null)
+            return best;
+        foreach (var slot in slots)
+        {
+            if (slot == null || slot.State != ESaveSlotState.Valid)
+                continue;
+            if (best == 0 || slot.LastPlayedAt > bestPlayedAt)
+            {
+                best = slot.Number;
+                bestPlayedAt = slot.LastPlayedAt;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>The cards of slots 1 to SaveStorage.SlotCount, read without modifying any file.</summary>
+    public static SaveSlot[] ReadAllSlots()
+    {
+        var slots = new SaveSlot[SaveStorage.SlotCount];
+        for (int i = 0; i < slots.Length; i++)
+            slots[i] = SaveManager.ReadSlot(i + 1);
+        return slots;
     }
 
     private void Awake() => Build();
@@ -75,6 +130,8 @@ public sealed class SaveSlotsController : UIControllerBase
         _confirmSlot = -1;
         if (_confirmRoot != null)
             _confirmRoot.SetActive(false);
+        if (_status != null)
+            _status.text = string.Empty;
         Refresh();
 
         _inputs ??= new GameInputs();
@@ -94,7 +151,7 @@ public sealed class SaveSlotsController : UIControllerBase
         }
 
         _nav.Reset();
-        _focusCard = 0;
+        _focusCard = InitialCard();
         _focusRow = 0;
         ApplyFocus();
     }
@@ -123,43 +180,73 @@ public sealed class SaveSlotsController : UIControllerBase
         if (_starting)
             return;
         var card = _cards[cardIndex];
-        bool ready = card.Data.State == ESaveSlotState.Empty
-            ? SaveManager.CreateSlot(card.Slot)
-            : card.Data.State == ESaveSlotState.Valid && SaveManager.LoadSlot(card.Slot);
-        if (!ready)
+        if (_mode == SaveSlotsMode.NewGame && card.Data.State == ESaveSlotState.Valid)
         {
-            Refresh();
-            ApplyFocus();
+            AskConfirm(ConfirmKind.Overwrite, card.Slot);
             return;
         }
 
-        _starting = true;
-        if (GameManager.Instance != null)
-            GameManager.Instance.StartNewGame();
+        bool ready = _mode == SaveSlotsMode.NewGame
+            ? card.Data.State == ESaveSlotState.Empty && SaveManager.CreateSlot(card.Slot)
+            : card.Data.State == ESaveSlotState.Valid && SaveManager.LoadSlot(card.Slot);
+        if (!ready)
+        {
+            RefreshAndRefocus();
+            return;
+        }
+
+        EnterLobby();
     }
 
-    private void AskDelete(int cardIndex)
+    private void AskDelete(int cardIndex) => AskConfirm(ConfirmKind.Delete, _cards[cardIndex].Slot);
+
+    private void AskConfirm(ConfirmKind kind, int slot)
     {
         if (_starting)
             return;
-        _confirmSlot = _cards[cardIndex].Slot;
-        _confirmLabel.text = string.Format(_confirmText, _confirmSlot);
+        bool overwrite = kind == ConfirmKind.Overwrite;
+        _confirmKind = kind;
+        _confirmSlot = slot;
+        _confirmLabel.text = string.Format(overwrite ? _overwriteConfirmText : _confirmText, slot);
+        _confirmActionLabel.text = overwrite ? _overwriteLabel : _deleteLabel;
+        _status.text = string.Empty;
         _confirmRoot.SetActive(true);
-        _confirmOnDelete = false;
+        _confirmOnAction = false;
         _nav.Reset();
         ApplyFocus();
     }
 
-    private void CloseConfirm(bool delete)
+    private void CloseConfirm(bool confirmed)
     {
-        if (delete && _confirmSlot > 0)
-            SaveManager.DeleteSlot(_confirmSlot);
+        int slot = _confirmSlot;
+        var kind = _confirmKind;
         _confirmSlot = -1;
         _confirmRoot.SetActive(false);
-        Refresh();
+
+        if (confirmed && kind == ConfirmKind.Overwrite)
+        {
+            // CreateSlot only accepts an empty slot: the old save goes first, then a new one is written in its place.
+            if (SaveManager.DeleteSlot(slot) && SaveManager.CreateSlot(slot))
+            {
+                EnterLobby();
+                return;
+            }
+            _status.text = string.Format(_overwriteFailedText, slot);
+        }
+        else if (confirmed)
+        {
+            SaveManager.DeleteSlot(slot);
+        }
+
         _focusRow = 0;
-        _nav.Reset();
-        ApplyFocus();
+        RefreshAndRefocus();
+    }
+
+    private void EnterLobby()
+    {
+        _starting = true;
+        if (GameManager.Instance != null)
+            GameManager.Instance.StartNewGame();
     }
 
     private void Close()
@@ -180,7 +267,7 @@ public sealed class SaveSlotsController : UIControllerBase
         {
             if (direction == NavDirection.Left || direction == NavDirection.Right)
             {
-                _confirmOnDelete = !_confirmOnDelete;
+                _confirmOnAction = !_confirmOnAction;
                 ApplyFocus();
             }
             return;
@@ -188,8 +275,8 @@ public sealed class SaveSlotsController : UIControllerBase
 
         switch (direction)
         {
-            case NavDirection.Left: _focusCard = (_focusCard + _cards.Count - 1) % _cards.Count; break;
-            case NavDirection.Right: _focusCard = (_focusCard + 1) % _cards.Count; break;
+            case NavDirection.Left: StepCard(-1); break;
+            case NavDirection.Right: StepCard(1); break;
             case NavDirection.Up: _focusRow = 0; break;
             case NavDirection.Down: _focusRow = 1; break;
         }
@@ -213,16 +300,34 @@ public sealed class SaveSlotsController : UIControllerBase
             Close();
     }
 
+    // Next card in the direction that has something to press; greyed cards are skipped.
+    private void StepCard(int direction)
+    {
+        int count = _cards.Count;
+        int index = _focusCard;
+        for (int i = 0; i < count; i++)
+        {
+            index = ((index + direction) % count + count) % count;
+            if (IsUsable(_cards[index]))
+            {
+                _focusCard = index;
+                return;
+            }
+        }
+    }
+
     private Button FocusedButton()
     {
         if (_confirmSlot > 0)
-            return _confirmOnDelete ? _confirmDelete : _confirmCancel;
+            return _confirmOnAction ? _confirmAction : _confirmCancel;
+        if (_focusCard < 0 || _focusCard >= _cards.Count)
+            return null;
         var card = _cards[_focusCard];
         var preferred = _focusRow == 0 ? card.Primary : card.Delete;
         var other = _focusRow == 0 ? card.Delete : card.Primary;
-        if (preferred.gameObject.activeSelf)
+        if (IsShown(preferred))
             return preferred;
-        return other.gameObject.activeSelf ? other : null;
+        return IsShown(other) ? other : null;
     }
 
     private void ApplyFocus()
@@ -232,10 +337,58 @@ public sealed class SaveSlotsController : UIControllerBase
             EventSystem.current.SetSelectedGameObject(button != null ? button.gameObject : null);
     }
 
+    private static bool IsShown(Button button)
+        => button != null && button.gameObject.activeSelf && button.interactable;
+
+    private static bool IsUsable(Card card) => IsShown(card.Primary) || IsShown(card.Delete);
+
+    // New Game: the first empty slot, so the default never overwrites. Load: the slot played most recently.
+    // Otherwise the first card with something to press, or -1 when there is none.
+    private int InitialCard()
+    {
+        int preferred = 0;
+        if (_mode == SaveSlotsMode.NewGame)
+        {
+            foreach (var card in _cards)
+            {
+                if (card.Data.State == ESaveSlotState.Empty)
+                {
+                    preferred = card.Slot;
+                    break;
+                }
+            }
+        }
+        else
+        {
+            var slots = new List<SaveSlot>(_cards.Count);
+            foreach (var card in _cards)
+                slots.Add(card.Data);
+            preferred = MostRecentValidSlot(slots);
+        }
+
+        for (int i = 0; i < _cards.Count; i++)
+            if (_cards[i].Slot == preferred && IsUsable(_cards[i]))
+                return i;
+        for (int i = 0; i < _cards.Count; i++)
+            if (IsUsable(_cards[i]))
+                return i;
+        return -1;
+    }
+
+    private void RefreshAndRefocus()
+    {
+        Refresh();
+        if (_focusCard < 0 || _focusCard >= _cards.Count || !IsUsable(_cards[_focusCard]))
+            _focusCard = InitialCard();
+        _nav.Reset();
+        ApplyFocus();
+    }
+
     // ---------- Content ----------
 
     private void Refresh()
     {
+        bool newGame = _mode == SaveSlotsMode.NewGame;
         foreach (var card in _cards)
         {
             card.Data = SaveManager.ReadSlot(card.Slot);
@@ -244,21 +397,27 @@ public sealed class SaveSlotsController : UIControllerBase
                 case ESaveSlotState.Empty:
                     card.Body.text = _emptyText;
                     card.PrimaryLabel.text = _newGameLabel;
-                    card.Primary.gameObject.SetActive(true);
+                    card.Primary.gameObject.SetActive(newGame);
                     card.Delete.gameObject.SetActive(false);
                     break;
                 case ESaveSlotState.Valid:
                     card.Body.text = Summary(card.Data);
-                    card.PrimaryLabel.text = _loadLabel;
+                    card.PrimaryLabel.text = newGame ? _overwriteLabel : _loadLabel;
                     card.Primary.gameObject.SetActive(true);
-                    card.Delete.gameObject.SetActive(true);
+                    card.Delete.gameObject.SetActive(!newGame);
                     break;
                 default:
-                    card.Body.text = _damagedText;
+                    // A slot that could not be read right now may hold a good save: nothing is offered on it.
+                    card.Body.text = card.Data.ReadFailed ? _readFailedText : newGame ? _damagedNewGameText : _damagedText;
                     card.Primary.gameObject.SetActive(false);
-                    card.Delete.gameObject.SetActive(true);
+                    card.Delete.gameObject.SetActive(!newGame && !card.Data.ReadFailed);
                     break;
             }
+
+            // A card with nothing to press is greyed.
+            bool usable = IsUsable(card);
+            card.Title.color = usable ? CpUISettings.MainColor : CpUISettings.LabelColorDisabled;
+            card.Body.color = usable ? CpUISettings.LabelColor : CpUISettings.LabelColorDisabled;
         }
     }
 
@@ -304,6 +463,16 @@ public sealed class SaveSlotsController : UIControllerBase
         for (int slot = 1; slot <= SaveStorage.SlotCount; slot++)
             _cards.Add(BuildCard(row, slot, _cards.Count));
 
+        // Under the cards, above the save-failure toast; built before the confirmation so the overlay covers it.
+        _status = NewText("Status", root, string.Empty, 28f, CpUISettings.ResultDefeatColor);
+        _status.alignment = TextAlignmentOptions.Center;
+        var status = _status.rectTransform;
+        status.anchorMin = new Vector2(0.5f, 0f);
+        status.anchorMax = new Vector2(0.5f, 0f);
+        status.pivot = new Vector2(0.5f, 0f);
+        status.anchoredPosition = new Vector2(0f, 140f);
+        status.sizeDelta = new Vector2(1380f, 50f);
+
         BuildConfirm(root);
     }
 
@@ -322,11 +491,11 @@ public sealed class SaveSlotsController : UIControllerBase
         column.childForceExpandWidth = true;
         column.childForceExpandHeight = false;
 
-        var title = NewText("Title", rect, string.Format(_slotTitle, slot), 40f, CpUISettings.MainColor);
-        title.alignment = TextAlignmentOptions.Center;
-        Flex(title.gameObject, 60f, 0f);
-
         var card = new Card { Slot = slot };
+        card.Title = NewText("Title", rect, string.Format(_slotTitle, slot), 40f, CpUISettings.MainColor);
+        card.Title.alignment = TextAlignmentOptions.Center;
+        Flex(card.Title.gameObject, 60f, 0f);
+
         card.Body = NewText("Summary", rect, string.Empty, 26f, CpUISettings.LabelColor);
         card.Body.alignment = TextAlignmentOptions.TopLeft;
         Flex(card.Body.gameObject, 0f, 1f);
@@ -369,7 +538,7 @@ public sealed class SaveSlotsController : UIControllerBase
         Flex(buttons.gameObject, 64f, 0f);
 
         _confirmCancel = NewButton("Cancel", buttons, _cancelLabel, () => CloseConfirm(false), out _);
-        _confirmDelete = NewButton("Delete", buttons, _deleteLabel, () => CloseConfirm(true), out _);
+        _confirmAction = NewButton("Confirm", buttons, _deleteLabel, () => CloseConfirm(true), out _confirmActionLabel);
 
         _confirmRoot = overlay.gameObject;
         _confirmRoot.SetActive(false);
