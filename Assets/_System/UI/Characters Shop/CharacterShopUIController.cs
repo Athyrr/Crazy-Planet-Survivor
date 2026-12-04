@@ -191,6 +191,8 @@ public class CharacterShopUIController
             return;
 
         var character = GetDataAtIndex(_selectedItemIndex);
+        if (string.IsNullOrEmpty(character.Id))
+            return;
         var save = SaveManager.Current;
         if (!save.Get<EconomySaveSection>().TrySpend(character.PurchaseCost))
             return;

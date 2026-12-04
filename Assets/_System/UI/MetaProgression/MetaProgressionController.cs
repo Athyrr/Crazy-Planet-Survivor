@@ -308,6 +308,9 @@ public class MetaProgressionController : MonoBehaviour
         if (currentLevel >= maxLevel)
             return;
 
+        if (string.IsNullOrEmpty(data.Id))
+            return;
+
         // Spend, then raise the level: each section call is projected at once and written at the end of the frame.
         var cost = data.GetCostForLevel(currentLevel);
         if (cost.Amount > 0 && !Economy.TrySpend(new[] { cost }))

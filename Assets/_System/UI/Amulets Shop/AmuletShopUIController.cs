@@ -158,7 +158,11 @@ public class AmuletShopUIController
         if (IsAmuletUnlocked(_selectedItemIndex))
             return;
 
-        if (!SaveManager.Current.Get<EconomySaveSection>().TrySpend(GetDataAtIndex(_selectedItemIndex).PurchaseCost))
+        var amulet = GetDataAtIndex(_selectedItemIndex);
+        if (string.IsNullOrEmpty(amulet.Id))
+            return;
+
+        if (!SaveManager.Current.Get<EconomySaveSection>().TrySpend(amulet.PurchaseCost))
             return;
 
         GrantAmulet(_selectedItemIndex);

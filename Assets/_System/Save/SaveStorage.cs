@@ -34,9 +34,10 @@ public sealed class SaveStorage
     public string CorruptPath(int slot) => Path.Combine(SlotDirectory(slot), CorruptFileName);
 
     /// <summary>
-    /// Reads a slot: save.json, else the backup. A file of a newer format makes the slot Damaged without trying the
-    /// backup and without touching anything. With <paramref name="setAsideCorrupt"/>, an unreadable save.json is moved
-    /// to save.corrupt.json when the backup is used, so the next write cannot make the corrupt file the backup.
+    /// Reads a slot: save.json, else the backup. A file of a newer format, or one that could not be read at all (I/O
+    /// error, logged), makes the slot Damaged without trying the backup and without touching anything.
+    /// With <paramref name="setAsideCorrupt"/>, an unreadable save.json is moved to save.corrupt.json when the backup is
+    /// used, so the next write cannot make the corrupt file the backup.
     /// </summary>
     public SaveLoadStatus Load(int slot, SaveDefaults defaults, bool setAsideCorrupt, out SaveData data)
     {
@@ -50,15 +51,16 @@ public sealed class SaveStorage
 
         if (hasMain)
         {
-            var status = TryRead(main, defaults, out data);
+            var status = TryRead(main, defaults, out data, out bool mainIoFailed);
             if (status == SaveParseStatus.Ok)
                 return SaveLoadStatus.Loaded;
             data = null;
-            if (status == SaveParseStatus.TooNew)
+            // An unread file says nothing about its content: never fall back on the backup or move anything.
+            if (mainIoFailed || status == SaveParseStatus.TooNew)
                 return SaveLoadStatus.Damaged;
         }
 
-        if (!hasBackup || TryRead(backup, defaults, out data) != SaveParseStatus.Ok)
+        if (!hasBackup || TryRead(backup, defaults, out data, out _) != SaveParseStatus.Ok)
         {
             data = null;
             return SaveLoadStatus.Damaged;
@@ -130,16 +132,21 @@ public sealed class SaveStorage
         }
     }
 
-    private static SaveParseStatus TryRead(string path, SaveDefaults defaults, out SaveData data)
+    /// <summary>Parses a file. <paramref name="ioFailed"/> is true when the file could not be read at all (locked,
+    /// permissions): its content was never seen, so it says nothing about the file being corrupt.</summary>
+    private static SaveParseStatus TryRead(string path, SaveDefaults defaults, out SaveData data, out bool ioFailed)
     {
         data = null;
+        ioFailed = false;
         string json;
         try
         {
             json = File.ReadAllText(path);
         }
-        catch (Exception)
+        catch (Exception e)
         {
+            Debug.LogError($"[SaveStorage] Could not read {path}: {e.Message}");
+            ioFailed = true;
             return SaveParseStatus.Unreadable;
         }
         return SaveData.TryParse(json, defaults, out data);

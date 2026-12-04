@@ -92,8 +92,9 @@ public sealed class SaveData
         return root.ToString(Formatting.Indented);
     }
 
-    /// <summary>Reads a save file's text. Unreadable: not JSON, no integer "format", no "sections" object, or a section
-    /// block that does not fit its section. TooNew: "format" greater than FormatVersion. A missing section takes its
+    /// <summary>Reads a save file's text. Unreadable: not JSON, no integer "format", no "sections" object, an integer
+    /// "version" out of range, or a section object whose data does not fit its section. TooNew: "format" greater than
+    /// FormatVersion. A missing section, or a known block that is not an object (or has no data object), takes its
     /// new-save state; a section block of a newer version is kept verbatim and the section takes its new-save state.</summary>
     public static SaveParseStatus TryParse(string json, SaveDefaults defaults, out SaveData data)
     {
@@ -118,7 +119,7 @@ public sealed class SaveData
         if (!(root["sections"] is JObject sections))
             return SaveParseStatus.Unreadable;
 
-        // A null in the file never replaces a field: collections keep their new-save (empty) value.
+        // A null in the file never replaces a field: fields keep their new-save value (a collection may not be empty there).
         var populateSerializer = JsonSerializer.Create(new JsonSerializerSettings
         {
             TypeNameHandling = TypeNameHandling.None,

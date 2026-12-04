@@ -93,7 +93,7 @@ public class GameManager : MonoBehaviour
 
     /// <summary>
     /// Entry point for the main menu's "New Game" button: streams the lobby planet scene and
-    /// enters the Lobby state. Continue / saved games will hook in here later.
+    /// enters the Lobby state.
     /// </summary>
     public void StartNewGame()
     {
