@@ -53,6 +53,15 @@ namespace _System.Settings
         [SerializeField] private Color _itemBackgroundMaxed = new Color(0.16f, 0.30f, 0.18f, 1f);
 
         // ======================================================================================
+        // SURFACES — full-screen backdrops and panels of modal screens.
+        // ======================================================================================
+        [Header("Surfaces / Screens")]
+        [Tooltip("Full-screen backdrop behind a modal screen (save slots, confirmation overlay) — near-black, blue-tinted, slightly translucent.")]
+        [SerializeField] private Color _screenBackdrop = new Color(0.04f, 0.05f, 0.09f, 0.94f);
+        [Tooltip("Opaque panel surface of cards, dialog boxes and button bodies on a modal screen — lighter than the backdrop.")]
+        [SerializeField] private Color _panelSurface = new Color(0.10f, 0.11f, 0.15f, 1f);
+
+        // ======================================================================================
         // TEXT / LABELS — text-only interactive labels (menu buttons / settings rows).
         // ======================================================================================
         [Header("Text / Labels")]
@@ -198,6 +207,10 @@ namespace _System.Settings
         public static Color ItemBackgroundOwned => I._itemBackgroundOwned;
         /// <summary>Background tint of a fully maxed item.</summary>
         public static Color ItemBackgroundMaxed => I._itemBackgroundMaxed;
+        /// <summary>Full-screen backdrop behind a modal screen (near-black, slightly translucent).</summary>
+        public static Color ScreenBackdrop => I._screenBackdrop;
+        /// <summary>Opaque surface of cards, dialog boxes and button bodies on a modal screen.</summary>
+        public static Color PanelSurface => I._panelSurface;
 
         // --- Text / Labels ---
         /// <summary>Idle color of an interactive label (menu button / settings row).</summary>

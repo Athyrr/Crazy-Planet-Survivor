@@ -446,7 +446,7 @@ public sealed class SaveSlotsController : UIControllerBase
         var background = GetComponent<Image>();
         if (background == null)
             background = gameObject.AddComponent<Image>();
-        background.color = WithAlpha(CpUISettings.ItemBackground, 0.92f);
+        background.color = CpUISettings.ScreenBackdrop;
 
         var row = NewRect("Cards", root);
         row.anchorMin = new Vector2(0.5f, 0.5f);
@@ -479,7 +479,7 @@ public sealed class SaveSlotsController : UIControllerBase
     private Card BuildCard(RectTransform parent, int slot, int cardIndex)
     {
         var rect = NewRect("Slot " + slot, parent);
-        rect.gameObject.AddComponent<Image>().color = CpUISettings.ItemBackground;
+        rect.gameObject.AddComponent<Image>().color = CpUISettings.PanelSurface;
         var outline = rect.gameObject.AddComponent<UnityEngine.UI.Outline>();
         outline.effectColor = CpUISettings.ItemOutlineIdle;
         outline.effectDistance = new Vector2(2f, -2f);
@@ -509,13 +509,13 @@ public sealed class SaveSlotsController : UIControllerBase
     {
         var overlay = NewRect("Confirm", root);
         Stretch(overlay);
-        overlay.gameObject.AddComponent<Image>().color = WithAlpha(CpUISettings.ItemBackground, 0.85f);
+        overlay.gameObject.AddComponent<Image>().color = CpUISettings.ScreenBackdrop;
 
         var box = NewRect("Box", overlay);
         box.anchorMin = new Vector2(0.5f, 0.5f);
         box.anchorMax = new Vector2(0.5f, 0.5f);
         box.sizeDelta = new Vector2(760f, 300f);
-        box.gameObject.AddComponent<Image>().color = CpUISettings.ItemBackgroundOwned;
+        box.gameObject.AddComponent<Image>().color = CpUISettings.PanelSurface;
         var column = box.gameObject.AddComponent<VerticalLayoutGroup>();
         column.padding = new RectOffset(32, 32, 32, 32);
         column.spacing = 24f;
@@ -547,20 +547,8 @@ public sealed class SaveSlotsController : UIControllerBase
     private static Button NewButton(string name, RectTransform parent, string label, UnityAction onClick, out TextMeshProUGUI text)
     {
         var rect = NewRect(name, parent);
-        var image = rect.gameObject.AddComponent<Image>();
-        image.color = Color.white;
+        rect.gameObject.AddComponent<Image>().color = CpUISettings.PanelSurface;
         var button = rect.gameObject.AddComponent<Button>();
-        button.targetGraphic = image;
-        button.colors = new ColorBlock
-        {
-            normalColor = CpUISettings.ItemBackgroundOwned,
-            highlightedColor = CpUISettings.MainColor,
-            pressedColor = CpUISettings.MainColorOver,
-            selectedColor = CpUISettings.MainColor,
-            disabledColor = CpUISettings.LabelColorDisabled,
-            colorMultiplier = 1f,
-            fadeDuration = 0.1f,
-        };
         button.navigation = new Navigation { mode = Navigation.Mode.None };
         button.onClick.AddListener(onClick);
         Flex(rect.gameObject, 64f, 0f);
@@ -568,6 +556,7 @@ public sealed class SaveSlotsController : UIControllerBase
         text = NewText("Label", rect, label, 28f, CpUISettings.LabelColor);
         text.alignment = TextAlignmentOptions.Center;
         Stretch(text.rectTransform);
+        UILabelPalette.ApplyToButton(button, text);
         return button;
     }
 
@@ -604,11 +593,5 @@ public sealed class SaveSlotsController : UIControllerBase
         if (preferredHeight > 0f)
             element.preferredHeight = preferredHeight;
         element.flexibleHeight = flexibleHeight;
-    }
-
-    private static Color WithAlpha(Color color, float alpha)
-    {
-        color.a = alpha;
-        return color;
     }
 }
