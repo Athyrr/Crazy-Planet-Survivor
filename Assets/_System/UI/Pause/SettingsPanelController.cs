@@ -92,6 +92,9 @@ public class SettingsPanelController : UIControllerBase
         WireRows(false);
         DisableInput();
         ExitEdit();
+
+        // Volumes are written once the panel closes, not on every slider step.
+        GameSettings.Flush();
     }
 
     public void Close()
