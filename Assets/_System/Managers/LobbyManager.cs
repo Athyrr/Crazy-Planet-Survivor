@@ -171,6 +171,9 @@ public class LobbyManager : MonoBehaviour
             case EGameState.Lobby:
                 RestoreRunGalaxyState();
                 break;
+            // RunStarting: the planet is already under the player during the intro window, so its lobby
+            // copy must be gone by then. Running alone covers the no-intro path (sandbox).
+            case EGameState.RunStarting:
             case EGameState.Running:
                 BeginRunGalaxyState();
                 break;
