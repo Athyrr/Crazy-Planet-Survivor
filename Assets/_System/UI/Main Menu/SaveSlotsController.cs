@@ -85,6 +85,8 @@ public sealed class SaveSlotsController : UIControllerBase
     [SerializeField] private string _confirmText = "Delete slot {0}? This cannot be undone.";
     [SerializeField] private string _overwriteConfirmText = "Overwrite slot {0}? This cannot be undone.";
     [SerializeField] private string _overwriteFailedText = "Slot {0} could not be overwritten.";
+    [SerializeField] private string _clearedNotCreatedText = "Slot {0} was cleared but the new game could not be created.";
+    [SerializeField] private string _deleteFailedText = "Slot {0} could not be deleted.";
 
     [Header("Data")]
     [Tooltip("Icons of the currencies shown on a filled card. Without it, each currency is shown by its name.")]
@@ -94,6 +96,10 @@ public sealed class SaveSlotsController : UIControllerBase
     // (*/{Cancel}: Escape, gamepad East) come from GameInputs.UI; the key names below follow these bindings.
     private const string DeleteKeyPath = "<Keyboard>/delete";
     private const string DeleteButtonPath = "<Gamepad>/buttonWest";
+
+    // A confirmation cannot be confirmed by a click this soon after it opened: the second press of a double-click
+    // on the card that opened it must not land on the confirm button.
+    private const float PointerConfirmDelay = 0.4f;
 
     private enum ConfirmKind { Delete, Overwrite }
 
@@ -157,6 +163,7 @@ public sealed class SaveSlotsController : UIControllerBase
     private int _confirmSlot = -1;  // slot awaiting a confirmation, -1 = none
     private ConfirmKind _confirmKind;
     private bool _confirmOnAction;  // focus on the confirmation's Delete / Overwrite button; false = Cancel
+    private float _confirmOpenedAt; // Time.unscaledTime when the confirmation opened
     private bool _starting;
     private Vector2 _lastPointer;
     private bool _pointerMoved;     // hovering takes the focus only once the pointer moved since the last key or button
@@ -218,6 +225,9 @@ public sealed class SaveSlotsController : UIControllerBase
                 return new SlotOptions(SlotPrimary.None, !newGame && !slot.ReadFailed);
         }
     }
+
+    /// <summary>True once a confirmation has been open long enough for a pointer click to confirm it.</summary>
+    public static bool CanPointerConfirm(float openedAt, float now) => now - openedAt >= PointerConfirmDelay;
 
     /// <summary>Play time as h:mm:ss from one hour on, mm:ss below.</summary>
     public static string FormatPlayTime(long seconds)
@@ -338,6 +348,7 @@ public sealed class SaveSlotsController : UIControllerBase
         bool overwrite = kind == ConfirmKind.Overwrite;
         _confirmKind = kind;
         _confirmSlot = slot;
+        _confirmOpenedAt = Time.unscaledTime;
         _confirmLabel.text = string.Format(overwrite ? _overwriteConfirmText : _confirmText, slot);
         _confirmActionLabel.text = overwrite ? _overwriteLabel : _deleteLabel;
         _status.text = string.Empty;
@@ -362,19 +373,33 @@ public sealed class SaveSlotsController : UIControllerBase
         if (confirmed && kind == ConfirmKind.Overwrite)
         {
             // CreateSlot only accepts an empty slot: the old save goes first, then a new one is written in its place.
-            if (SaveManager.DeleteSlot(slot) && SaveManager.CreateSlot(slot))
+            if (!SaveManager.DeleteSlot(slot))
+            {
+                _status.text = string.Format(_overwriteFailedText, slot);
+            }
+            else if (SaveManager.CreateSlot(slot))
             {
                 EnterLobby();
                 return;
             }
-            _status.text = string.Format(_overwriteFailedText, slot);
+            else
+            {
+                _status.text = string.Format(_clearedNotCreatedText, slot);
+            }
         }
-        else if (confirmed)
+        else if (confirmed && !SaveManager.DeleteSlot(slot))
         {
-            SaveManager.DeleteSlot(slot);
+            _status.text = string.Format(_deleteFailedText, slot);
         }
 
         RefreshAndRefocus();
+    }
+
+    // Pointer activation of the confirm button: ignored while the confirmation just opened.
+    private void OnConfirmClicked()
+    {
+        if (CanPointerConfirm(_confirmOpenedAt, Time.unscaledTime))
+            CloseConfirm(true);
     }
 
     private void Back()
@@ -462,7 +487,7 @@ public sealed class SaveSlotsController : UIControllerBase
         if (_starting)
             return;
         if (_confirmSlot > 0)
-            (_confirmOnAction ? _confirmAction : _confirmCancel).onClick.Invoke();
+            CloseConfirm(_confirmOnAction);
         else
             Choose(_focusCard);
     }
@@ -940,6 +965,9 @@ public sealed class SaveSlotsController : UIControllerBase
         row.childControlHeight = true;
         row.childForceExpandWidth = false;
         row.childForceExpandHeight = false;
+        // Transparent hit area so the whole prompt, label included, takes the click.
+        var hitArea = rect.gameObject.AddComponent<Image>();
+        hitArea.color = Color.clear;
         prompt.Button = rect.gameObject.AddComponent<Button>();
         prompt.Button.navigation = new Navigation { mode = Navigation.Mode.None };
         prompt.Button.onClick.AddListener(onClick);
@@ -1000,7 +1028,7 @@ public sealed class SaveSlotsController : UIControllerBase
         Flex(buttons.gameObject, 64f, 0f);
 
         _confirmCancel = NewButton("Cancel", buttons, _cancelLabel, () => CloseConfirm(false), out _);
-        _confirmAction = NewButton("Confirm", buttons, _deleteLabel, () => CloseConfirm(true), out _confirmActionLabel);
+        _confirmAction = NewButton("Confirm", buttons, _deleteLabel, OnConfirmClicked, out _confirmActionLabel);
 
         _confirmRoot = overlay.gameObject;
         _confirmRoot.SetActive(false);
