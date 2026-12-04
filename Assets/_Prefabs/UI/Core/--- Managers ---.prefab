@@ -48,6 +48,7 @@ GameObject:
   m_Component:
   - component: {fileID: 3864760759587551055}
   - component: {fileID: 3485259187696270328}
+  - component: {fileID: 7950457446899236132}
   m_Layer: 0
   m_Name: Save Manager
   m_TagString: Untagged
@@ -86,6 +87,20 @@ MonoBehaviour:
   _amulets: {fileID: 11400000, guid: f41156ceb7477ec4aa478f37886a20cf, type: 2}
   _metaUpgrades: {fileID: 11400000, guid: 0738c0a8a4ef5664c93014fc08476c15, type: 2}
   _defaults: {fileID: 11400000, guid: caccba1b4aac27045bd927d27d564742, type: 2}
+--- !u!114 &7950457446899236132
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 622043345716095454}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e3d672d52bc5d654fbbf2ac1efba0d6e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SaveFeedbackToast
+  _failureText: Save failed
+  _duration: 3
 --- !u!1 &1684148292155326681
 GameObject:
   m_ObjectHideFlags: 0

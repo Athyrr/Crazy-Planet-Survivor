@@ -33,6 +33,17 @@ public class RunManager : MonoBehaviour
     // Bumped on each state change so a hide-completion can tell whether its transition is still current.
     private int _transitionGen;
 
+    // What Resume returns to: Running for the in-run pause, Lobby for the lobby pause.
+    private EGameState _resumeState = EGameState.Running;
+
+    // Frame the lobby was entered. Escape is both UI Cancel (leaves a shop) and Player Pause: the lobby pause must not
+    // open in the very frame a shop was left with it.
+    private int _lobbyEnteredFrame = -1;
+
+    /// <summary>The pause menu is open and was opened from the lobby (nothing to abandon).</summary>
+    public bool IsLobbyPause => GameManager.Instance != null
+        && GameManager.Instance.GetGameState() == EGameState.Paused && _resumeState == EGameState.Lobby;
+
     private void OnEnable()
     {
         if (GameManager.Instance != null)
@@ -209,16 +220,33 @@ public class RunManager : MonoBehaviour
                 GameManager.Instance.ChangeState(EGameState.Running);
                 break;
             case EGameState.Running:
+                _resumeState = EGameState.Running;
+                GameManager.Instance.ChangeState(EGameState.Paused);
+                break;
+            case EGameState.Lobby:
+                if (Time.frameCount == _lobbyEnteredFrame)
+                    break;
+                _resumeState = EGameState.Lobby;
                 GameManager.Instance.ChangeState(EGameState.Paused);
                 break;
             case EGameState.Paused:
-                GameManager.Instance.ChangeState(EGameState.Running);
+                Resume();
                 break;
         }
     }
 
+    /// <summary>Leaves the pause back to where it was opened (run or lobby).</summary>
+    public void Resume()
+    {
+        if (GameManager.Instance != null && GameManager.Instance.GetGameState() == EGameState.Paused)
+            GameManager.Instance.ChangeState(_resumeState);
+    }
+
     private void HandleStateChange(EGameState newState)
     {
+        if (newState == EGameState.Lobby)
+            _lobbyEnteredFrame = Time.frameCount;
+
         // Sequenced transition: animate the outgoing panel(s) fully out, THEN bring the new one in, so the
         // out- and in-animations never overlap. _transitionGen guards against a newer state change landing
         // mid-transition (a stale "show" is dropped).
