@@ -23,11 +23,15 @@ public partial class CameraTargetUpdaterSystem : SystemBase
     // the previous run's drifted 'up' vector.
     private Entity _lastPlayerEntity;
 
+    // Last known planet center: the pivot keeps it while a load has no PlanetData yet (never snaps back to zero).
+    private float3 _planetCenter;
+
     protected override void OnCreate()
     {
         RequireForUpdate<Player>();
         _initialized = false;
         _lastPlayerEntity = Entity.Null;
+        _planetCenter = float3.zero;
     }
 
     protected override void OnUpdate()
@@ -59,15 +63,18 @@ public partial class CameraTargetUpdaterSystem : SystemBase
 
         LocalTransform playerTransform = SystemAPI.GetComponentRO<LocalTransform>(playerEntity).ValueRO;
 
+        if (SystemAPI.TryGetSingleton<PlanetData>(out var planetData))
+            _planetCenter = planetData.Center;
+
         float3 playerPos = playerTransform.Position;
-        float distSq = math.lengthsq(playerPos);
-        float dist = math.sqrt(distSq);
+        float3 fromCenter = playerPos - _planetCenter;
+        float dist = math.length(fromCenter);
 
         // Calculate direction towards the planet center (Gravity/Down direction)
-        float3 toCenter = dist > math.EPSILON ? -playerPos / dist : new float3(0, -1, 0);
+        float3 toCenter = dist > math.EPSILON ? -fromCenter / dist : new float3(0, -1, 0);
 
-        // The target transform stays at the planet center (0,0,0) to act as a pivot
-        _cameraTargetTransform.position = Vector3.zero;
+        // The target transform stays at the planet center to act as a pivot
+        _cameraTargetTransform.position = (Vector3)_planetCenter;
 
         Vector3 currentUp = (playerChanged && !preserveOrientation) ? Vector3.up : _cameraTargetTransform.up;
         if (math.abs(math.dot(toCenter, (float3)currentUp)) > 0.99f) currentUp = math.rotate(playerTransform.Rotation, new float3(0, 0, 1));
