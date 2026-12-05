@@ -79,6 +79,8 @@ public class SolarSystemView : MonoBehaviour
         GameManager.Instance.OnPlanetSelected += HandlePlanetSelected;
         GameManager.Instance.OnGameStateChanged += HandleGameStateChanged;
         _subscribed = true;
+        _inSelection = GameManager.Instance.GetGameState() == EGameState.PlanetSelection;
+        RefreshOrbits();
     }
 
     private void OnDestroy()
