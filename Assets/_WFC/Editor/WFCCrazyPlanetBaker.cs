@@ -17,7 +17,7 @@ namespace Editor
     // SampleScene du projet WFC), la fige en meshes et construit le prefab de jeu et le visuel, puis pose la planete dans sa scene ; un corps sans scene (decor, Soleil) ne recoit que son visuel (BakeVisualOnly).
     //  - sol (stamps) et mer/lave (niveau 0) separes, decoupes en morceaux pour le frustum culling (une entite par morceau)
     //  - distance au rivage cuite dans l'uv1 de la mer (ecume, eau peu profonde, croute de lave)
-    //  - materials propres (WFC/Planet Land, Water, Lava, Atmosphere), crees une fois puis gardes (retouches conservees)
+    //  - materials propres (WFC/Planet Land, Water, Lava), crees une fois puis gardes (retouches conservees)
     //  - collider du sol separe (PhysicsShapeAuthoring Mesh sur Landscape), zones de lave (HazardZone) posees sur la vraie lave
     // re-cuire est sans risque: une scene qui contient deja la planete WFC n'est pas re-calee (seul le prefab change)
     // batch: Unity -batchmode -quit -projectPath ... -executeMethod Editor.WFCCrazyPlanetBaker.BakeAllBatch
@@ -224,7 +224,7 @@ namespace Editor
                 visual = BuildVisualPrefab(job, lobby, sphere, materials, $"{folder}/PF_WFC_Planet_{job.OutputName}_Visual.prefab");
                 Report.Add($"[{job.OutputName}] theme {Path.GetFileNameWithoutExtension(job.ThemePath)} density {job.Density} seed {job.Seed}: " +
                            $"{Tris(lobby)} tris ({covered * 100f / Mathf.Max(1, baked.Sea.vertexCount):0}% of the sea under land)");
-                foreach (Object asset in new Object[] { lobby, sphere, materials.Land, materials.Sea, materials.Atmo, materials.Clouds })
+                foreach (Object asset in new Object[] { lobby, sphere, materials.Land, materials.Sea, materials.Clouds })
                     if (asset != null)
                         AssetDatabase.SaveAssetIfDirty(asset);
                 foreach (Mesh mesh in new[] { baked.Land, baked.LandGround, baked.Sea, baked.Collider })
@@ -616,7 +616,7 @@ namespace Editor
             return mesh;
         }
 
-        private class PlanetMaterials { public Material Land, Sea, Atmo, Clouds; }
+        private class PlanetMaterials { public Material Land, Sea, Clouds; }
 
         // crees une fois avec les reglages du job, puis laisses tels quels (on peut les retoucher sans que la cuisson les ecrase)
         private static PlanetMaterials EnsureMaterials(WFCPlanetSettingsSO job, string folder, float radius)
@@ -654,17 +654,6 @@ namespace Editor
                 Sea = job.Sea == SeaStyle.Water
                     ? Get("Water", "WFC/Planet Water", m => { })
                     : Get("Lava", "WFC/Planet Lava", m => { }),
-                Atmo = Get("Atmosphere", "WFC/Planet Atmosphere", m =>
-                {
-                    m.SetColor("_AtmoColor", job.AtmoColor);
-                    m.SetColor("_SunsetColor", job.SunsetColor);
-                    m.SetFloat("_Limb", Mathf.Sqrt(1f - 1f / (job.AtmoScale * job.AtmoScale)));
-                    if (job.Sea == SeaStyle.Lava)
-                    {
-                        m.SetFloat("_NightSide", 0.25f); // la lave eclaire le ciel meme de nuit
-                        m.SetFloat("_Intensity", 0.6f);
-                    }
-                }),
             };
             if (job.Clouds)
                 result.Clouds = Get("Clouds", "WFC/Planet Clouds", m => { });
@@ -679,14 +668,6 @@ namespace Editor
         // coques au-dessus du plus haut point du sol (montagnes, arbres): sinon elles le coupent (mouchetures au bord du disque)
         private static void AddShells(WFCPlanetSettingsSO job, Transform parent, Mesh sphere, PlanetMaterials mats, float radius, float surfaceTop, float seaRadius)
         {
-            float atmo = Mathf.Max(radius * job.AtmoScale, surfaceTop * 1.05f);
-            AddShell("Atmosphere", parent, sphere, mats.Atmo, atmo);
-            // limbe = bord de la mer vu sur la coque: le halo est le plus fort contre la silhouette et s'eteint vers l'espace
-            float limbRadius = seaRadius > 0f ? seaRadius : radius;
-            mats.Atmo.SetFloat("_Limb", Mathf.Sqrt(Mathf.Max(0.0025f, 1f - (limbRadius / atmo) * (limbRadius / atmo))));
-            mats.Atmo.SetFloat("_Intensity", job.Sea == SeaStyle.Lava ? 0.5f : 0.6f);
-            mats.Atmo.SetFloat("_RimPower", 11f);
-            EditorUtility.SetDirty(mats.Atmo);
             if (mats.Clouds != null)
                 AddShell("Clouds", parent, sphere, mats.Clouds, Mathf.Max(radius * job.CloudScale, surfaceTop * 1.01f));
         }
