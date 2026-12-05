@@ -19,7 +19,6 @@ public partial struct HealthSystem : ISystem
     private ComponentLookup<Player> _playerLookup;
     private ComponentLookup<Enemy> _enemyLookup;
     private ComponentLookup<Boss> _bossLookup;
-    private ComponentLookup<Destructible> _destrucibleLookup;
     private ComponentLookup<LocalTransform> _transformLookup;
     private ComponentLookup<DestroyEntityFlag> _destroyFlagLookup;
     private ComponentLookup<ExplodeOnDeath> _explodeOnDeathLookup;
@@ -38,7 +37,6 @@ public partial struct HealthSystem : ISystem
         _playerLookup = state.GetComponentLookup<Player>(true);
         _enemyLookup = state.GetComponentLookup<Enemy>(true);
         _bossLookup = state.GetComponentLookup<Boss>(true);
-        _destrucibleLookup = state.GetComponentLookup<Destructible>(true);
         _transformLookup = state.GetComponentLookup<LocalTransform>(true);
         _destroyFlagLookup = state.GetComponentLookup<DestroyEntityFlag>(true);
         _explodeOnDeathLookup = state.GetComponentLookup<ExplodeOnDeath>(true);
@@ -68,7 +66,6 @@ public partial struct HealthSystem : ISystem
         _playerLookup.Update(ref state);
         _enemyLookup.Update(ref state);
         _bossLookup.Update(ref state);
-        _destrucibleLookup.Update(ref state);
         _transformLookup.Update(ref state);
         _destroyFlagLookup.Update(ref state);
         _explodeOnDeathLookup.Update(ref state);
@@ -110,7 +107,6 @@ public partial struct HealthSystem : ISystem
             ECB = ecb.AsParallelWriter(),
             DestroyFlagLookup = _destroyFlagLookup,
             PlayerLookup = _playerLookup,
-            DestructibleLookup = _destrucibleLookup,
             EnemyLookup = _enemyLookup,
             BossLookup = _bossLookup,
             ExplodeOnDeathLookup = _explodeOnDeathLookup,
@@ -148,7 +144,6 @@ public partial struct HealthSystem : ISystem
 
         [ReadOnly] public ComponentLookup<Player> PlayerLookup;
 
-        [ReadOnly] public ComponentLookup<Destructible> DestructibleLookup;
 
         [ReadOnly] public ComponentLookup<Enemy> EnemyLookup;
 
@@ -396,11 +391,6 @@ public partial struct HealthSystem : ISystem
                         );
                     }
                 }
-                else if (DestructibleLookup.HasComponent(entity))
-                {
-                    var killedEventEntity = ECB.CreateEntity(index);
-                    ECB.AddComponent(index, killedEventEntity, new EntityKilledEvent { });
-                }
             }
         }
 
@@ -469,9 +459,4 @@ public partial struct HealthSystem : ISystem
 public struct EnemyKilledEvent : IComponentData
 {
     public int WaveIndex;
-}
-
-// todo impl this and add enemyKilledEvent override EntityKill logic
-public struct EntityKilledEvent : IComponentData
-{
 }
