@@ -66,6 +66,17 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
     private bool _confirmOnReturn;     // focus on the confirmation's Return button; false = Cancel
     private float _confirmOpenedAt;    // Time.unscaledTime when the confirmation opened
     private bool _leaving;             // the return to the main menu was requested: ignore further input
+    private bool _navRestored;         // sendNavigationEvents already handed back (before the main menu snapshots it)
+    private int _subPanelClosedFrame = -1; // frame a confirmation / settings page closed (see BlocksPauseToggle)
+
+    /// <summary>
+    /// True while Esc / Start must not toggle the pause: the confirmation or the settings page is open (that press
+    /// only closes it), it closed this very frame (Esc also reaches the toggle), or the return to the main menu was
+    /// requested and the state has not flipped yet.
+    /// </summary>
+    public bool BlocksPauseToggle => _leaving || _confirming
+        || (SettingsPanel != null && SettingsPanel.gameObject.activeSelf)
+        || Time.frameCount == _subPanelClosedFrame;
 
     // Indices in _buttons (Resume, Abandon, Save, Options, Main Menu, Quit).
     private const int OptionsIndex = 3;
@@ -98,6 +109,7 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
         // Always open the pause menu on the buttons page, never a leftover settings page or confirmation.
         _confirming = false;
         _leaving = false;
+        _navRestored = false;
         if (ConfirmRoot != null)
             ConfirmRoot.SetActive(false);
         if (SettingsPanel != null)
@@ -146,7 +158,9 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
 
         if (EventSystem.current != null)
         {
-            EventSystem.current.sendNavigationEvents = _prevSendNavEvents;
+            // Already handed back by ConfirmReturn: the main menu has since snapshotted its own value.
+            if (!_navRestored)
+                EventSystem.current.sendNavigationEvents = _prevSendNavEvents;
 
             if (IsOwnButton(EventSystem.current.currentSelectedGameObject))
                 EventSystem.current.SetSelectedGameObject(null);
@@ -157,6 +171,9 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
 
     public void Resume()
     {
+        if (_leaving)
+            return;
+
         if (RunManager != null)
             RunManager.Resume();
         else if (GameManager.Instance != null)
@@ -200,6 +217,7 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
 
         EnableInput();
 
+        _subPanelClosedFrame = Time.frameCount;
         _nav.Reset();
         _focusedIndex = -1;
         FocusButton(OptionsIndex);
@@ -214,7 +232,10 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
     /// <summary>Lobby: back to the main menu at once. Run: asks first, since the run is lost.</summary>
     public void MainMenu()
     {
-        if (_leaving || _confirming)
+        // Also ignored while the panel fades out after a Resume: the state is no longer Paused, so the lobby / run
+        // decision below would be wrong.
+        if (_leaving || _confirming
+            || (GameManager.Instance != null && GameManager.Instance.GetGameState() != EGameState.Paused))
             return;
 
         bool lobby = RunManager != null && RunManager.IsLobbyPause;
@@ -247,6 +268,7 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
             return;
 
         _confirming = false;
+        _subPanelClosedFrame = Time.frameCount;
         if (ConfirmRoot != null)
             ConfirmRoot.SetActive(false);
         _nav.Reset();
@@ -272,6 +294,15 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
         _confirming = false;
         if (ConfirmRoot != null)
             ConfirmRoot.SetActive(false);
+
+        // Hand sendNavigationEvents back NOW: the main menu snapshots it when it opens (before this panel's fade-out
+        // ends), and would otherwise keep our "off" for the rest of the session.
+        if (EventSystem.current != null && !_navRestored)
+        {
+            EventSystem.current.sendNavigationEvents = _prevSendNavEvents;
+            _navRestored = true;
+        }
+
         if (GameManager.Instance != null)
             GameManager.Instance.ReturnToMainMenu();
     }
@@ -481,6 +512,7 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
         for (int i = 0; i < _buttons.Length; i++)
             if (_buttons[i] != null && _buttons[i].gameObject == go)
                 return true;
-        return false;
+        return (ConfirmCancelButton != null && ConfirmCancelButton.gameObject == go)
+            || (ConfirmReturnButton != null && ConfirmReturnButton.gameObject == go);
     }
 }

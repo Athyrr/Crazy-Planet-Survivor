@@ -157,6 +157,16 @@ public sealed class SaveManager : MonoBehaviour
         return true;
     }
 
+    /// <summary>Writes the active save, then leaves it: back to the unsaved in-memory new save, ActiveSlot 0, as at
+    /// launch (main menu). Idle time afterwards is not added to the slot, and its last-played date does not move.</summary>
+    public static void CloseSlot()
+    {
+        if (Storage == null || ActiveSlot == 0)
+            return;
+        ForceWrite();
+        SetCurrent(SaveData.CreateNew(Catalog != null ? Catalog.Defaults : null), 0);
+    }
+
     /// <summary>Deletes a slot's files. Deleting the active slot falls back to an unsaved new save.</summary>
     public static bool DeleteSlot(int slot)
     {

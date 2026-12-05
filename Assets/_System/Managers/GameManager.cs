@@ -188,7 +188,8 @@ public class GameManager : MonoBehaviour
     /// </summary>
     public void ReturnToMainMenu()
     {
-        SaveManager.ForceWrite();
+        // Writes the save, then no slot is active, like at launch (Continue / Load / New Game pick one again).
+        SaveManager.CloseSlot();
 
         var clearEntity = _entityManager.CreateEntity();
         _entityManager.AddComponentData(clearEntity, new ClearRunRequest());

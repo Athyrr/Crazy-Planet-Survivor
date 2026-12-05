@@ -230,6 +230,11 @@ public class RunManager : MonoBehaviour
                 GameManager.Instance.ChangeState(EGameState.Paused);
                 break;
             case EGameState.Paused:
+                // Esc / Start also reaches here while the pause menu has a confirmation or the settings page open:
+                // that press only closes it (UI Cancel); the next one resumes.
+                if (PausePanel != null && PausePanel.TryGetComponent<PauseUIController>(out var pauseUI)
+                    && pauseUI.BlocksPauseToggle)
+                    break;
                 Resume();
                 break;
         }
