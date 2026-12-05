@@ -136,6 +136,10 @@ namespace WFCContent.World
         private static float[] RankTargets(IReadOnlyList<Vector3> points, int seed, float scale, float seaFraction, float mountainFraction,
             int floors, float terraceRatio)
         {
+            // full sea (e.g. the Sun): the smoothsteps below would still raise the highest ranks to land
+            if (seaFraction >= 1f)
+                return new float[points.Count];
+
             var offset = new Vector3(seed * 17.3f, seed * 5.1f, seed * 11.7f);
             var values = points.Select(p => Fractal(p.normalized * scale + offset)).ToArray();
             var order = Enumerable.Range(0, values.Length).OrderBy(i => values[i]).ToArray();
