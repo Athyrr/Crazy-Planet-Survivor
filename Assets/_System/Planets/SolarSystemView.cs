@@ -31,9 +31,26 @@ public class SolarSystemView : MonoBehaviour
     [Tooltip("Point light range = this x the distance from the Sun to the farthest body.")]
     [Min(0f)] public float SunLightRangeFactor = 1.25f;
 
+    [Header("Orbits (child 'Orbits' of the root, written by Rebuild; shown on planet selection only)")]
+    public bool ShowOrbits = true;
+    public Material OrbitMaterial;
+    public Color OrbitColor = new Color(0.55f, 0.8f, 1f, 0.22f);
+    [Min(0f)] public float OrbitWidth = 6f;
+    [Min(3)] public int OrbitSegments = 256;
+    [Tooltip("Parent of the orbit lines, managed by the Rebuild tool.")]
+    public Transform OrbitsRoot;
+
+    [Header("Sun corona (quad under the Sun copy, written by Rebuild)")]
+    public Material CoronaMaterial;
+    public Color CoronaColor = new Color(1f, 0.55f, 0.12f, 1f);
+    [Tooltip("Quad width = 2 x this x the Sun radius.")]
+    [Min(0f)] public float CoronaRadiusFactor = 1.6f;
+
     private readonly Dictionary<CelestialBodySO, SystemBodyCopy> _copies = new();
     private PlanetSO _anchored;
     private bool _subscribed;
+    private bool _visible;
+    private bool _inSelection;
 
     /// <summary>Planet the root is anchored on; null while hidden.</summary>
     public PlanetSO AnchoredPlanet => _anchored;
@@ -92,8 +109,16 @@ public class SolarSystemView : MonoBehaviour
 
     private void HandleGameStateChanged(EGameState state)
     {
+        _inSelection = state == EGameState.PlanetSelection;
         if (state == EGameState.MainMenu)
             SetVisible(false);
+        RefreshOrbits();
+    }
+
+    private void RefreshOrbits()
+    {
+        if (OrbitsRoot != null)
+            OrbitsRoot.gameObject.SetActive(ShowOrbits && _visible && _inSelection);
     }
 
     /// <summary>Moves the root so the planet's plan position sits on its run center, shows the system, hides the planet's copy.</summary>
@@ -116,8 +141,10 @@ public class SolarSystemView : MonoBehaviour
             BodiesRoot.gameObject.SetActive(visible);
         if (BackdropRoot != null)
             BackdropRoot.gameObject.SetActive(visible);
+        _visible = visible;
         if (!visible)
             _anchored = null;
+        RefreshOrbits();
     }
 
     private void Update()

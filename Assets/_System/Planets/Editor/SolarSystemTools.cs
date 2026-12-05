@@ -15,6 +15,8 @@ public static class SolarSystemTools
     public const string PrefabPath = "Assets/_Prefabs/Planets/PF_SolarSystem.prefab";
     public const string CamerasPrefabPath = "Assets/_Prefabs/UI/Core/--- Cameras ---.prefab";
     public const string SunLightName = "Sun Light";
+    public const string OrbitsRootName = "Orbits";
+    public const string CoronaName = "Sun Corona";
     public const string SelectionCameraName = "CinemachineCamera - Planet Selection";
 
     [MenuItem("Tools/Solar System/Sync Radii")]
@@ -237,7 +239,9 @@ public static class SolarSystemTools
                 ApplySelection(copy.gameObject, IsPlayable(body, database) ? (PlanetSO)body : null, body, view,
                                refreshOutlines || created);
                 ApplySunLight(copy.gameObject, body == system.Sun, view, sunRange);
+                ApplyCorona(copy.gameObject, body == system.Sun, body, view, report);
             }
+            ApplyOrbits(root, view, system, report);
             PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
             report.Add($"saved {prefabPath} ({wanted.Count} bodies)");
         }
@@ -320,5 +324,102 @@ public static class SolarSystemTools
         light.intensity = view.SunLightIntensity;
         light.range = range;
         light.shadows = LightShadows.None;
+    }
+
+    private static void ApplyCorona(GameObject go, bool isSun, CelestialBodySO body, SolarSystemView view, List<string> report)
+    {
+        List<Transform> quads = go.GetComponentsInChildren<Transform>(true).Where(t => t.name == CoronaName).ToList();
+        for (int i = isSun ? 1 : 0; i < quads.Count; i++)
+        {
+            report.Add($"removed '{CoronaName}' under {go.name}");
+            Object.DestroyImmediate(quads[i].gameObject);
+        }
+        if (!isSun)
+            return;
+        GameObject quad;
+        if (quads.Count > 0)
+            quad = quads[0].gameObject;
+        else
+        {
+            quad = new GameObject(CoronaName);
+            quad.transform.SetParent(go.transform, false);
+            report.Add($"created '{CoronaName}' under {go.name}");
+        }
+        quad.layer = 0;
+        foreach (Collider collider in quad.GetComponents<Collider>())
+            Object.DestroyImmediate(collider);
+        var filter = quad.GetComponent<MeshFilter>() ?? quad.AddComponent<MeshFilter>();
+        filter.sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+        var renderer = quad.GetComponent<MeshRenderer>() ?? quad.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = view.CoronaMaterial;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        if (quad.GetComponent<FaceCamera>() == null)
+            quad.AddComponent<FaceCamera>();
+        // The Sun copy already carries Radius / VisualNativeRadius: a local width of 2 x factor x native radius is 2 x factor x Radius in the plan.
+        quad.transform.localPosition = Vector3.zero;
+        quad.transform.localRotation = Quaternion.identity;
+        quad.transform.localScale = Vector3.one * (2f * view.CoronaRadiusFactor * body.VisualNativeRadius);
+    }
+
+    private static void ApplyOrbits(GameObject root, SolarSystemView view, SolarSystemSO system, List<string> report)
+    {
+        Transform orbits = root.transform.Find(OrbitsRootName);
+        if (orbits == null)
+        {
+            var go = new GameObject(OrbitsRootName);
+            go.transform.SetParent(root.transform, false);
+            orbits = go.transform;
+            report.Add($"created '{OrbitsRootName}'");
+        }
+        orbits.localPosition = Vector3.zero;
+        orbits.localRotation = Quaternion.identity;
+        orbits.localScale = Vector3.one;
+        orbits.gameObject.layer = 0;
+        view.OrbitsRoot = orbits;
+
+        var wanted = system.AllBodies.Where(b => b != system.Sun).ToList();
+        var wantedNames = new HashSet<string>(wanted.Select(b => b.name));
+        foreach (LineRenderer line in orbits.GetComponentsInChildren<LineRenderer>(true).ToList())
+        {
+            if (line == null || wantedNames.Contains(line.name))
+                continue;
+            report.Add($"removed orbit '{line.name}'");
+            Object.DestroyImmediate(line.gameObject);
+        }
+        int segments = Mathf.Max(3, view.OrbitSegments);
+        foreach (CelestialBodySO body in wanted)
+        {
+            Transform child = orbits.Find(body.name);
+            if (child == null)
+            {
+                child = new GameObject(body.name).transform;
+                child.SetParent(orbits, false);
+                report.Add($"created orbit '{body.name}'");
+            }
+            child.gameObject.layer = 0;
+            child.localPosition = Vector3.zero;
+            child.localRotation = Quaternion.identity;
+            child.localScale = Vector3.one;
+            var line = child.GetComponent<LineRenderer>() ?? child.gameObject.AddComponent<LineRenderer>();
+            Vector3 p = PlanPosition(body, system);
+            float radius = new Vector2(p.x, p.z).magnitude;
+            var points = new Vector3[segments];
+            for (int i = 0; i < segments; i++)
+            {
+                float a = i * Mathf.PI * 2f / segments;
+                points[i] = new Vector3(Mathf.Cos(a) * radius, p.y, Mathf.Sin(a) * radius);
+            }
+            line.loop = true;
+            line.useWorldSpace = false;
+            line.positionCount = segments;
+            line.SetPositions(points);
+            line.startColor = view.OrbitColor;
+            line.endColor = view.OrbitColor;
+            line.widthMultiplier = view.OrbitWidth;
+            line.sharedMaterial = view.OrbitMaterial;
+            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            line.receiveShadows = false;
+        }
     }
 }
