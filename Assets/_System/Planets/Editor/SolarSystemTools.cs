@@ -348,10 +348,21 @@ public static class SolarSystemTools
         quad.layer = 0;
         foreach (Collider collider in quad.GetComponents<Collider>())
             Object.DestroyImmediate(collider);
-        var filter = quad.GetComponent<MeshFilter>() ?? quad.AddComponent<MeshFilter>();
+        var filter = quad.GetComponent<MeshFilter>();
+        if (filter == null)
+            filter = quad.AddComponent<MeshFilter>();
         filter.sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
-        var renderer = quad.GetComponent<MeshRenderer>() ?? quad.AddComponent<MeshRenderer>();
+        var renderer = quad.GetComponent<MeshRenderer>();
+        if (renderer == null)
+            renderer = quad.AddComponent<MeshRenderer>();
         renderer.sharedMaterial = view.CoronaMaterial;
+        if (view.CoronaMaterial != null && view.CoronaMaterial.HasProperty("_BaseColor")
+            && view.CoronaMaterial.GetColor("_BaseColor") != view.CoronaColor)
+        {
+            view.CoronaMaterial.SetColor("_BaseColor", view.CoronaColor);
+            EditorUtility.SetDirty(view.CoronaMaterial);
+            AssetDatabase.SaveAssetIfDirty(view.CoronaMaterial);
+        }
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         if (quad.GetComponent<FaceCamera>() == null)
@@ -401,7 +412,9 @@ public static class SolarSystemTools
             child.localPosition = Vector3.zero;
             child.localRotation = Quaternion.identity;
             child.localScale = Vector3.one;
-            var line = child.GetComponent<LineRenderer>() ?? child.gameObject.AddComponent<LineRenderer>();
+            var line = child.GetComponent<LineRenderer>();
+            if (line == null)
+                line = child.gameObject.AddComponent<LineRenderer>();
             Vector3 p = PlanPosition(body, system);
             float radius = new Vector2(p.x, p.z).magnitude;
             var points = new Vector3[segments];
