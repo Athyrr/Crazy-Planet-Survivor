@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ef80432641d4971429406c35e801cf1a, type: 3}
+  m_Name: SolarSystem
+  m_EditorClassIdentifier: Assembly-CSharp::SolarSystemSO
+  Sun: {fileID: 11400000, guid: ff546e250636dc94aa7c176990027a47, type: 2}
+  Bodies:
+  - {fileID: 11400000, guid: f0173ae15761af64faf453d7985df697, type: 2}
+  - {fileID: 11400000, guid: 5fc58dda5df0ce14081db3b4c8054cc0, type: 2}
+  - {fileID: 11400000, guid: 67fcd43361555054b9e3ebdfe9cbfbcd, type: 2}
+  - {fileID: 11400000, guid: 03f2cd111774a214db56ac74863e43b5, type: 2}
+  - {fileID: 11400000, guid: 06721bfda1131574aa26fd1aa7525dbe, type: 2}
+  - {fileID: 11400000, guid: 9047c9d4b1176d1488c59b0ed6a82d61, type: 2}
+  - {fileID: 11400000, guid: 7e2a5ec43285bec4982d64cef8cf3e2c, type: 2}

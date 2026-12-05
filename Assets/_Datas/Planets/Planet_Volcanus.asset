@@ -15,6 +15,11 @@ MonoBehaviour:
   DisplayName: 
   Icon: {fileID: 0}
   Description: 
+  SystemPosition: {x: 2600, y: 300, z: -4200}
+  Radius: 100
+  SelfRotationSpeed: 10
+  VisualPrefab: {fileID: 698007268489559921, guid: 4bc1d1d8db5ac5241862f16f6ed0d02b, type: 3}
+  VisualNativeRadius: 100
   Scene:
     Id:
       GlobalId:
@@ -28,7 +33,6 @@ MonoBehaviour:
             w: 2340365068
         IdentifierType: 1
       GenerationType: 4
-  VisualPrefab: {fileID: 698007268489559921, guid: 4bc1d1d8db5ac5241862f16f6ed0d02b, type: 3}
   Fx: 2
   Foliage: {fileID: 0}
   OverrideCamera: 0
@@ -37,3 +41,6 @@ MonoBehaviour:
     RadialAxis: 0
     RadiusOffset: 0
     LookAtOffsetY: 0
+  SkyRotation: {x: 0, y: 0, z: 0}
+  FocusOffset: {x: 240.00002, y: 80, z: -300}
+  RunCenter: {x: 0, y: 0, z: 0}
