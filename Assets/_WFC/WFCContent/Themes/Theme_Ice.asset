@@ -15,48 +15,28 @@ MonoBehaviour:
   id: Ice
   elements:
   - {fileID: 11400000, guid: 7040bfe8480144b1811e883bf1acf7ad, type: 2}
-  - {fileID: 11400000, guid: 25184bba1b944764b9e49f62675f74ac, type: 2}
-  - {fileID: 11400000, guid: 725de2a67d85571428571424520497ca, type: 2}
-  - {fileID: 11400000, guid: f35632a188eb18943949194617a55007, type: 2}
-  - {fileID: 11400000, guid: 69ea0ef3263c7ac4c975434b1488747d, type: 2}
-  - {fileID: 11400000, guid: 7488c8275ddd1ca41b2521d0bddd0447, type: 2}
-  - {fileID: 11400000, guid: 9c50b1c52e780764f89c77a40a7c5a80, type: 2}
-  - {fileID: 11400000, guid: ca240f032721f5b4d9df825e90661baf, type: 2}
-  - {fileID: 11400000, guid: 48001b5cea080034f988101a68b4d55a, type: 2}
-  - {fileID: 11400000, guid: a06288e8d138e5342ac1fff95734f171, type: 2}
-  - {fileID: 11400000, guid: 6fd7418584e19f64ba9545f0e2b04bdb, type: 2}
-  - {fileID: 11400000, guid: 8065327516a340c42acd1a0e1a3a5053, type: 2}
-  - {fileID: 11400000, guid: e7185c6c4286bb64bb22a8e01e685650, type: 2}
-  - {fileID: 11400000, guid: 0c00787f30fe0cb41a0bf3ef9cbf3b16, type: 2}
-  - {fileID: 11400000, guid: e48f5ccfe2d293e45911108b46d7a507, type: 2}
-  - {fileID: 11400000, guid: 9b6fd5a0471292141a71e3bdae518478, type: 2}
-  - {fileID: 11400000, guid: 9e7f004d58ef3a449aab285db321f4ee, type: 2}
   - {fileID: 11400000, guid: 25e229857ed418444bc0258780769e81, type: 2}
   - {fileID: 11400000, guid: 0c2d00da447627b4e9582534b3415af9, type: 2}
   - {fileID: 11400000, guid: 85dd712788127e64ba1825e33672c7a5, type: 2}
   - {fileID: 11400000, guid: 66ba650c301cc4e4db036eeb695c40e2, type: 2}
-  - {fileID: 11400000, guid: 6addc005f8ffeda4680274784595f7bc, type: 2}
   - {fileID: 11400000, guid: 9ef498b513bc10744aa7256b109970f6, type: 2}
   - {fileID: 11400000, guid: 66a68e1cdc908ad4884aeb227e4bf2dc, type: 2}
   - {fileID: 11400000, guid: 6909ab6c90221d343bd4b373ea61966b, type: 2}
   - {fileID: 11400000, guid: a80ba697111390345824e9d3fb18d0ad, type: 2}
   - {fileID: 11400000, guid: 944f2392f0fd3f74b8f73a0f7fedab16, type: 2}
   - {fileID: 11400000, guid: ad57be85ff10eba4b8caae38a54ad1a9, type: 2}
-  - {fileID: 11400000, guid: f359ec0c22f8fb64297477bed174ae0e, type: 2}
   - {fileID: 11400000, guid: 68d06a6cada78d949b9c20fffb89c770, type: 2}
   - {fileID: 11400000, guid: b0b7ee853e3d4a94a8f8269e6e1607ac, type: 2}
   - {fileID: 11400000, guid: 8927786ba6749a5498c1a279f63e2f7a, type: 2}
   - {fileID: 11400000, guid: 4d11f965dbccbff479f66052c477d386, type: 2}
   - {fileID: 11400000, guid: 783e50471527a544eb1889bae70402a0, type: 2}
   - {fileID: 11400000, guid: 9a5208c2a912b064e9c2a6900c7cd6b2, type: 2}
-  - {fileID: 11400000, guid: ca3c2c10217d5454fac978cdeb71e947, type: 2}
   - {fileID: 11400000, guid: bcd4634196d5a6e4381101258dac9eb6, type: 2}
-  - {fileID: 11400000, guid: 5246fed40fa87b04ab5859cfd080336e, type: 2}
   - {fileID: 11400000, guid: abddd9c98b1a14a4da8b69701515dfcf, type: 2}
   seaColor: {r: 0.82, g: 0.92, b: 1, a: 1}
   seaColorVariation: {r: 0.62, g: 0.8, b: 0.98, a: 1}
-  seaVariation: 0.3
-  seaVariationScale: 5
+  seaVariation: 0
+  seaVariationScale: 3
   seaEmission: 0
   seaMaterial: {fileID: 0}
   seaDepth: 0
@@ -64,11 +44,11 @@ MonoBehaviour:
   coreLightIntensity: 0
   overrideRelief: 1
   reliefStrength: 6
-  reliefScale: 1.4
-  seaFraction: 0.08
-  mountainFraction: 0
-  floors: 3
-  terraceRatio: 0.9
+  reliefScale: 1.6
+  seaFraction: 0.3
+  mountainFraction: 0.08
+  floors: 1
+  terraceRatio: 0.5
   holesAnyLevel: 0
   holeScale: 2.6
   floorHeight: 0.35
