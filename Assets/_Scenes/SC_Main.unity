@@ -119,11 +119,6 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &498845685 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 2346001021442600173, guid: 9dd91e9a03b5e6a45aa2a9ee7355f299, type: 3}
-  m_PrefabInstance: {fileID: 4713684712022599841}
-  m_PrefabAsset: {fileID: 0}
 --- !u!223 &511461828 stripped
 Canvas:
   m_CorrespondingSourceObject: {fileID: 5504952744934695209, guid: 9dd91e9a03b5e6a45aa2a9ee7355f299, type: 3}
@@ -304,17 +299,6 @@ RectTransform:
   m_CorrespondingSourceObject: {fileID: 1131465659021128908, guid: 9dd91e9a03b5e6a45aa2a9ee7355f299, type: 3}
   m_PrefabInstance: {fileID: 4713684712022599841}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1355349919 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6679960766215889882, guid: cb21537433db2b74ea4bb2b9cddd4d52, type: 3}
-  m_PrefabInstance: {fileID: 7206417036282611181}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f9dfa5b682dcd46bda6128250e975f58, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineCamera
 --- !u!114 &1408586703 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 1324669558070282976, guid: 9dd91e9a03b5e6a45aa2a9ee7355f299, type: 3}
@@ -419,6 +403,74 @@ Canvas:
   m_CorrespondingSourceObject: {fileID: 8511696701775592433, guid: 9dd91e9a03b5e6a45aa2a9ee7355f299, type: 3}
   m_PrefabInstance: {fileID: 4713684712022599841}
   m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1726402906
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 6747463987994987734, guid: e5081571f9c6d6d43949943964655821, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6747463987994987734, guid: e5081571f9c6d6d43949943964655821, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6747463987994987734, guid: e5081571f9c6d6d43949943964655821, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6747463987994987734, guid: e5081571f9c6d6d43949943964655821, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6747463987994987734, guid: e5081571f9c6d6d43949943964655821, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6747463987994987734, guid: e5081571f9c6d6d43949943964655821, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6747463987994987734, guid: e5081571f9c6d6d43949943964655821, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6747463987994987734, guid: e5081571f9c6d6d43949943964655821, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6747463987994987734, guid: e5081571f9c6d6d43949943964655821, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6747463987994987734, guid: e5081571f9c6d6d43949943964655821, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9144956329940847693, guid: e5081571f9c6d6d43949943964655821, type: 3}
+      propertyPath: m_Name
+      value: PF_SolarSystem
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: e5081571f9c6d6d43949943964655821, type: 3}
+--- !u!114 &1726402907 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8509050087425829451, guid: e5081571f9c6d6d43949943964655821, type: 3}
+  m_PrefabInstance: {fileID: 1726402906}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f9dfa5b682dcd46bda6128250e975f58, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineCamera
 --- !u!20 &1752244735 stripped
 Camera:
   m_CorrespondingSourceObject: {fileID: 6710336969604156159, guid: cb21537433db2b74ea4bb2b9cddd4d52, type: 3}
@@ -1347,17 +1399,13 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 511461828}
     - target: {fileID: 6660775970677861928, guid: cd43aa452ef7cb54cb0d237ef22712a1, type: 3}
-      propertyPath: _galaxy
-      value: 
-      objectReference: {fileID: 498845685}
-    - target: {fileID: 6660775970677861928, guid: cd43aa452ef7cb54cb0d237ef22712a1, type: 3}
       propertyPath: PlanetFocusCamera
       value: 
       objectReference: {fileID: 1453333773}
     - target: {fileID: 6660775970677861928, guid: cd43aa452ef7cb54cb0d237ef22712a1, type: 3}
       propertyPath: PlanetSelectionCamera
       value: 
-      objectReference: {fileID: 1355349919}
+      objectReference: {fileID: 1726402907}
     - target: {fileID: 6660775970677861928, guid: cd43aa452ef7cb54cb0d237ef22712a1, type: 3}
       propertyPath: AmuletShopUIController
       value: 
@@ -1419,3 +1467,4 @@ SceneRoots:
   - {fileID: 4713684712022599841}
   - {fileID: 3019054861727342032}
   - {fileID: 757241502}
+  - {fileID: 1726402906}
