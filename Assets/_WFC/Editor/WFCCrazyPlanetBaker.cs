@@ -336,6 +336,9 @@ namespace Editor
             if (job.Sea == SeaStyle.Water && theme != null)
                 RecolorRivers(baked.Land, theme.seaColor, new Color(0.08f, 0.5f, 0.62f));
 
+            if (theme != null && theme.crystalColor.a > 0f)
+                RecolorCrystals(baked.Land, theme.crystalColor);
+
             baked.LandGround = NewMesh("ground");
             baked.LandGround.CombineMeshes(ground.ToArray(), true, true);
 
@@ -356,6 +359,23 @@ namespace Editor
 
             Object.DestroyImmediate(go);
             return baked;
+        }
+
+        // crystals = emissive vertices (alpha = 1 - emission, at least 30% emissive: the Hollow interior crystals sit at 40%); emission stays as authored
+        private static void RecolorCrystals(Mesh mesh, Color crystal)
+        {
+            var colors = mesh.colors;
+            if (colors == null || colors.Length == 0) return;
+            var linear = crystal.linear;
+            int n = 0;
+            for (int i = 0; i < colors.Length; i++)
+            {
+                if (colors[i].a > 0.7f) continue;
+                colors[i] = new Color(linear.r, linear.g, linear.b, colors[i].a);
+                n++;
+            }
+            mesh.colors = colors;
+            Report.Add($"  crystals recolored: {n} vertices to {crystal}");
         }
 
         private static void RecolorRivers(Mesh mesh, Color key, Color water)

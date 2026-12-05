@@ -37,6 +37,10 @@ namespace WFCContent.WFC
         [SerializeField, Min(0f), Tooltip("Lumiere au centre (couleur de la mer): eclaire l'interieur de la croute. 0 = pas de lumiere")]
         public float coreLightIntensity = 0f;
 
+        [Header("Crystals")]
+        [SerializeField, Tooltip("Repaints the strongly emissive vertices of the stamps (crystals) at bake time. Alpha 0 = keep the stamps' colours")]
+        public Color crystalColor = new Color(1f, 1f, 1f, 0f);
+
         [Header("Relief")]
         [SerializeField, Tooltip("Le relief ci-dessous remplace celui de la planete")]
         public bool overrideRelief = false;
@@ -97,6 +101,7 @@ namespace WFCContent.WFC
             hash.Add(seaDepth);
             hash.Add(coreRadius);
             hash.Add(coreLightIntensity);
+            hash.Add(crystalColor);
             hash.Add(overrideRelief);
             hash.Add(reliefStrength);
             hash.Add(reliefScale);
