@@ -605,6 +605,9 @@ namespace Editor
             if (existing != null)
             {
                 // meme asset (meme GUID): les prefabs et scenes qui le referencent suivent
+                // Clear() first: copying over a mesh whose vertex count changes leaves stale render data
+                // in memory (holes in the editor until the asset is reloaded)
+                existing.Clear();
                 EditorUtility.CopySerialized(mesh, existing);
                 existing.name = Path.GetFileNameWithoutExtension(path);
                 Object.DestroyImmediate(mesh);
