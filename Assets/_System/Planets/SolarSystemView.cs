@@ -46,6 +46,11 @@ public class SolarSystemView : MonoBehaviour
     [Tooltip("Quad width = 2 x this x the Sun radius.")]
     [Min(0f)] public float CoronaRadiusFactor = 1.6f;
 
+    [Header("Atmospheres (sphere shell under each copy whose body has an atmosphere color, written by Rebuild)")]
+    public Material AtmosphereMaterial;
+
+    private static readonly int SunPositionId = Shader.PropertyToID("_SolarSunPositionWS");
+
     private readonly Dictionary<CelestialBodySO, SystemBodyCopy> _copies = new();
     private PlanetSO _anchored;
     private bool _subscribed;
@@ -130,6 +135,8 @@ public class SolarSystemView : MonoBehaviour
             return;
         ComputeRootPose(planet, out Vector3 position, out Quaternion rotation);
         transform.SetPositionAndRotation(position, rotation);
+        // The Sun sits at the root origin: the atmosphere shells light their day side from there.
+        Shader.SetGlobalVector(SunPositionId, position);
         SetVisible(true);
         _anchored = planet;
         foreach (KeyValuePair<CelestialBodySO, SystemBodyCopy> pair in _copies)

@@ -29,4 +29,12 @@ public class CelestialBodySO : EntityDefinitionSO
              "root mesh, without the Atmosphere / Clouds shells.")]
     [Min(0f)]
     public float VisualNativeRadius;
+
+    [Header("Atmosphere (shell on the solar system copy, written by Rebuild)")]
+    [Tooltip("Shell color; alpha scales its opacity. Alpha 0 = no atmosphere.")]
+    public Color AtmosphereColor = new Color(0.35f, 0.6f, 1f, 0f);
+
+    [Tooltip("Shell radius = this x Radius.")]
+    [Min(1.01f)]
+    public float AtmosphereRadiusFactor = 1.2f;
 }

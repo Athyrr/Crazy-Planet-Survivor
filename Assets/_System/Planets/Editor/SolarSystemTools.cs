@@ -17,6 +17,7 @@ public static class SolarSystemTools
     public const string SunLightName = "Sun Light";
     public const string OrbitsRootName = "Orbits";
     public const string CoronaName = "Sun Corona";
+    public const string AtmosphereName = "Atmosphere Shell";
     public const string SelectionCameraName = "CinemachineCamera - Planet Selection";
 
     [MenuItem("Tools/Solar System/Sync Radii")]
@@ -240,6 +241,7 @@ public static class SolarSystemTools
                                refreshOutlines || created);
                 ApplySunLight(copy.gameObject, body == system.Sun, view, sunRange);
                 ApplyCorona(copy.gameObject, body == system.Sun, body, view, report);
+                ApplyAtmosphere(copy.gameObject, body, view, report);
             }
             ApplyOrbits(root, view, system, report);
             PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
@@ -371,6 +373,49 @@ public static class SolarSystemTools
         quad.transform.localPosition = Vector3.zero;
         quad.transform.localRotation = Quaternion.identity;
         quad.transform.localScale = Vector3.one * (2f * view.CoronaRadiusFactor * body.VisualNativeRadius);
+    }
+
+    private static void ApplyAtmosphere(GameObject go, CelestialBodySO body, SolarSystemView view, List<string> report)
+    {
+        List<Transform> shells = go.GetComponentsInChildren<Transform>(true).Where(t => t.name == AtmosphereName).ToList();
+        bool wanted = body.AtmosphereColor.a > 0f && view.AtmosphereMaterial != null;
+        for (int i = wanted ? 1 : 0; i < shells.Count; i++)
+        {
+            report.Add($"removed '{AtmosphereName}' under {go.name}");
+            Object.DestroyImmediate(shells[i].gameObject);
+        }
+        if (!wanted)
+            return;
+        GameObject shell;
+        if (shells.Count > 0)
+            shell = shells[0].gameObject;
+        else
+        {
+            shell = new GameObject(AtmosphereName);
+            shell.transform.SetParent(go.transform, false);
+            report.Add($"created '{AtmosphereName}' under {go.name}");
+        }
+        shell.layer = 0;
+        var filter = shell.GetComponent<MeshFilter>();
+        if (filter == null)
+            filter = shell.AddComponent<MeshFilter>();
+        filter.sharedMesh = Resources.GetBuiltinResource<Mesh>("New-Sphere.fbx");
+        var renderer = shell.GetComponent<MeshRenderer>();
+        if (renderer == null)
+            renderer = shell.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = view.AtmosphereMaterial;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        var atmosphere = shell.GetComponent<AtmosphereShell>();
+        if (atmosphere == null)
+            atmosphere = shell.AddComponent<AtmosphereShell>();
+        atmosphere.Color = body.AtmosphereColor;
+        atmosphere.PlanetRatio = 1f / body.AtmosphereRadiusFactor;
+        // The copy carries Radius / VisualNativeRadius and the sphere mesh has radius 0.5: a local scale of
+        // 2 x factor x native radius gives a shell of factor x Radius in the plan.
+        shell.transform.localPosition = Vector3.zero;
+        shell.transform.localRotation = Quaternion.identity;
+        shell.transform.localScale = Vector3.one * (2f * body.AtmosphereRadiusFactor * body.VisualNativeRadius);
     }
 
     private static void ApplyOrbits(GameObject root, SolarSystemView view, SolarSystemSO system, List<string> report)
