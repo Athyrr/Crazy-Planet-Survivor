@@ -21,7 +21,20 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
     public Button SaveButton;
 
     public Button OptionsButton;
+
+    [Tooltip("Returns to the main menu. In a run it asks for a confirmation first (the run is lost); in the lobby it acts at once.")]
+    public Button MainMenuButton;
+
     public Button QuitButton;
+
+    [Header("Main menu confirmation (run only)")]
+    [Tooltip("Overlay shown over the buttons while the confirmation is open. Starts hidden.")]
+    public GameObject ConfirmRoot;
+
+    [Tooltip("Focused first: backing out is the default.")]
+    public Button ConfirmCancelButton;
+
+    public Button ConfirmReturnButton;
 
     [Header("Options / Settings")]
     [Tooltip("Settings sub-panel opened by the Options button. While it is open the menu buttons are " +
@@ -49,8 +62,14 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
     private string _saveLabelDefault;
     private Coroutine _saveFeedback;
 
-    // Index of the Options button in _buttons (Resume, Abandon, Save, Options, Quit).
+    private bool _confirming;          // main menu confirmation open
+    private bool _confirmOnReturn;     // focus on the confirmation's Return button; false = Cancel
+    private float _confirmOpenedAt;    // Time.unscaledTime when the confirmation opened
+    private bool _leaving;             // the return to the main menu was requested: ignore further input
+
+    // Indices in _buttons (Resume, Abandon, Save, Options, Main Menu, Quit).
     private const int OptionsIndex = 3;
+    private const int MainMenuIndex = 4;
 
     private void Awake()
     {
@@ -76,7 +95,11 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
         WireButtons(true);
         EnableInput();
 
-        // Always open the pause menu on the buttons page, never a leftover settings page.
+        // Always open the pause menu on the buttons page, never a leftover settings page or confirmation.
+        _confirming = false;
+        _leaving = false;
+        if (ConfirmRoot != null)
+            ConfirmRoot.SetActive(false);
         if (SettingsPanel != null)
             SettingsPanel.gameObject.SetActive(false);
         if (MenuButtonsRoot != null)
@@ -112,6 +135,10 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
             _saveFeedback = null;
         }
         ResetSaveLabel();
+
+        _confirming = false;
+        if (ConfirmRoot != null)
+            ConfirmRoot.SetActive(false);
 
         // If the panel hides while settings is open (e.g. the run resumes), close settings too.
         if (SettingsPanel != null && SettingsPanel.gameObject.activeSelf)
@@ -184,6 +211,78 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
             GameManager.Instance.Quit();
     }
 
+    /// <summary>Lobby: back to the main menu at once. Run: asks first, since the run is lost.</summary>
+    public void MainMenu()
+    {
+        if (_leaving || _confirming)
+            return;
+
+        bool lobby = RunManager != null && RunManager.IsLobbyPause;
+        if (lobby)
+            ConfirmReturn();
+        else
+            OpenConfirm();
+    }
+
+    private void OpenConfirm()
+    {
+        if (ConfirmRoot == null)
+        {
+            Debug.LogWarning("[PauseUIController] No ConfirmRoot wired: returning to the main menu without asking.");
+            ConfirmReturn();
+            return;
+        }
+
+        _confirming = true;
+        _confirmOpenedAt = Time.unscaledTime;
+        _confirmOnReturn = false;
+        ConfirmRoot.SetActive(true);
+        _nav.Reset();
+        FocusConfirm();
+    }
+
+    private void CloseConfirm()
+    {
+        if (!_confirming)
+            return;
+
+        _confirming = false;
+        if (ConfirmRoot != null)
+            ConfirmRoot.SetActive(false);
+        _nav.Reset();
+        _focusedIndex = -1;
+        FocusButton(MainMenuIndex);
+    }
+
+    // Pointer activation of Return: ignored while the confirmation just opened, so the click that opened it
+    // (or the second press of a double-click) cannot confirm it.
+    private void OnConfirmReturnClicked()
+    {
+        if (!_confirming || !SaveSlotsController.CanPointerConfirm(_confirmOpenedAt, Time.unscaledTime))
+            return;
+        ConfirmReturn();
+    }
+
+    private void ConfirmReturn()
+    {
+        if (_leaving)
+            return;
+
+        _leaving = true;
+        _confirming = false;
+        if (ConfirmRoot != null)
+            ConfirmRoot.SetActive(false);
+        if (GameManager.Instance != null)
+            GameManager.Instance.ReturnToMainMenu();
+    }
+
+    private void FocusConfirm()
+    {
+        var button = _confirmOnReturn ? ConfirmReturnButton : ConfirmCancelButton;
+        if (EventSystem.current != null && button != null)
+            EventSystem.current.SetSelectedGameObject(button.gameObject);
+    }
+
     // Save feedback
 
     private void ShowSaveFeedback(string text)
@@ -214,7 +313,7 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
     private void EnsureButtons()
     {
         if (_buttons == null)
-            _buttons = new[] { ResumeButton, AbandonButton, SaveButton, OptionsButton, QuitButton };
+            _buttons = new[] { ResumeButton, AbandonButton, SaveButton, OptionsButton, MainMenuButton, QuitButton };
     }
 
     private void WireButtons(bool wire)
@@ -223,7 +322,10 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
         SetListener(AbandonButton, Abandon, wire);
         SetListener(SaveButton, Save, wire);
         SetListener(OptionsButton, OpenOptions, wire);
+        SetListener(MainMenuButton, MainMenu, wire);
         SetListener(QuitButton, Quit, wire);
+        SetListener(ConfirmCancelButton, CloseConfirm, wire);
+        SetListener(ConfirmReturnButton, OnConfirmReturnClicked, wire);
     }
 
     private static void SetListener(Button button, UnityAction action, bool wire)
@@ -268,9 +370,24 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
 
     private void OnNavigate(InputAction.CallbackContext ctx)
     {
+        var direction = _nav.Evaluate(ctx.ReadValue<Vector2>());
+        if (_leaving)
+            return;
+
+        // The confirmation has two side-by-side buttons: any horizontal (or vertical) step swaps between them.
+        if (_confirming)
+        {
+            if (direction != NavDirection.None)
+            {
+                _confirmOnReturn = !_confirmOnReturn;
+                FocusConfirm();
+            }
+            return;
+        }
+
         // One discrete step per push (hysteresis filters analog jitter); vertical menu, so up = previous
         // / down = next and horizontal is ignored.
-        switch (_nav.Evaluate(ctx.ReadValue<Vector2>()))
+        switch (direction)
         {
             case NavDirection.Up: StepFocus(-1); break;
             case NavDirection.Down: StepFocus(1); break;
@@ -279,6 +396,20 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
 
     private void OnSubmit(InputAction.CallbackContext ctx)
     {
+        if (_leaving)
+            return;
+
+        // Confirmation: Submit runs the focused button. The press that opened it was consumed by MainMenu(), so
+        // one press never opens and confirms (focus starts on Cancel anyway).
+        if (_confirming)
+        {
+            if (_confirmOnReturn)
+                ConfirmReturn();
+            else
+                CloseConfirm();
+            return;
+        }
+
         if (_focusedIndex < 0 || _focusedIndex >= _buttons.Length)
             return;
 
@@ -287,8 +418,17 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
             button.onClick.Invoke();
     }
 
-    // Cancel (gamepad B) mirrors the Pause key: back to where the pause was opened.
-    private void OnCancel(InputAction.CallbackContext ctx) => Resume();
+    // Cancel (gamepad B) mirrors the Pause key: back to where the pause was opened. With the confirmation open it
+    // only closes the confirmation.
+    private void OnCancel(InputAction.CallbackContext ctx)
+    {
+        if (_leaving)
+            return;
+        if (_confirming)
+            CloseConfirm();
+        else
+            Resume();
+    }
 
     private void StepFocus(int direction)
     {

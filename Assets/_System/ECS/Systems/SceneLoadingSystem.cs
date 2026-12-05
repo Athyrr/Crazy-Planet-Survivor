@@ -15,10 +15,12 @@ using UnityEngine;
 public partial struct SceneLoadingSystem : ISystem
 {
     private EntityQuery _requestQuery;
+    private EntityQuery _unloadQuery;
 
     public void OnCreate(ref SystemState state)
     {
         _requestQuery = state.GetEntityQuery(ComponentType.ReadOnly<LoadSceneRequest>());
+        _unloadQuery = state.GetEntityQuery(ComponentType.ReadOnly<UnloadScenesRequest>());
 
         state.EntityManager.CreateSingleton(
             new SceneLoadingState
@@ -50,6 +52,16 @@ public partial struct SceneLoadingSystem : ISystem
 
     private void TryStartLoad(ref SystemState state, ref SceneLoadingState loading)
     {
+        // Return to the main menu: unload only, no loading screen. Same single-flight guard as a load (we only get
+        // here when Idle) and it wins over any load request queued in the same window.
+        if (!_unloadQuery.IsEmpty)
+        {
+            state.EntityManager.DestroyEntity(_unloadQuery);
+            state.EntityManager.DestroyEntity(_requestQuery);
+            UnloadAll(ref state, ref loading);
+            return;
+        }
+
         if (_requestQuery.IsEmpty)
             return;
 
@@ -175,6 +187,22 @@ public partial struct SceneLoadingSystem : ISystem
             // No intro configured: start the run immediately.
             SetGameState(ref state, loading.TargetState);
         }
+    }
+
+    private void UnloadAll(ref SystemState state, ref SceneLoadingState loading)
+    {
+        if (loading.CurrentSceneEntity != Entity.Null)
+        {
+            SceneSystem.UnloadScene(
+                state.WorldUnmanaged,
+                loading.CurrentSceneEntity,
+                SceneSystem.UnloadParameters.DestroyMetaEntities
+            );
+            loading.CurrentSceneEntity = Entity.Null;
+        }
+
+        SystemAPI.SetSingleton(new CurrentPlanet { Index = CurrentPlanet.None });
+        SetGameState(ref state, EGameState.MainMenu);
     }
 
     private void Abort(ref SystemState state, ref SceneLoadingState loading)

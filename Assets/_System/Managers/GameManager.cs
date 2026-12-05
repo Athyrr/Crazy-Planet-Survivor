@@ -182,6 +182,21 @@ public class GameManager : MonoBehaviour
         RequestLoad(_planets != null ? _planets.Lobby : null, EGameState.Lobby, sendStartRequest: false);
     }
 
+    /// <summary>
+    /// Leaves the lobby or the run for the main menu, as at launch: the active save is written first, the run is
+    /// lost like Abandon (nothing credited), then the scene on screen is unloaded with no loading screen.
+    /// </summary>
+    public void ReturnToMainMenu()
+    {
+        SaveManager.ForceWrite();
+
+        var clearEntity = _entityManager.CreateEntity();
+        _entityManager.AddComponentData(clearEntity, new ClearRunRequest());
+
+        var unloadEntity = _entityManager.CreateEntity();
+        _entityManager.AddComponentData(unloadEntity, new UnloadScenesRequest());
+    }
+
     public void Quit()
     {
 #if UNITY_EDITOR
