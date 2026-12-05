@@ -165,6 +165,9 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
             if (IsOwnButton(EventSystem.current.currentSelectedGameObject))
                 EventSystem.current.SetSelectedGameObject(null);
         }
+
+        // The return is over once the panel is hidden: don't swallow a pause toggle in the next run.
+        _leaving = false;
     }
 
     // Actions (also public so they can be invoked from the inspector if needed)
@@ -182,6 +185,9 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
 
     public void Abandon()
     {
+        if (_leaving)
+            return;
+
         if (GameManager.Instance != null)
             GameManager.Instance.ReturnToLobby();
     }
@@ -189,12 +195,18 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
     /// <summary>Forces a write of the active save (nothing to write counts as saved) and flashes the result.</summary>
     public void Save()
     {
+        if (_leaving)
+            return;
+
         bool written = SaveManager.ForceWrite();
         ShowSaveFeedback(!written && SaveManager.LastWriteFailed ? _saveFailedLabel : _savedLabel);
     }
 
     public void OpenOptions()
     {
+        if (_leaving)
+            return;
+
         if (SettingsPanel == null)
         {
             Debug.LogWarning("[PauseUIController] No SettingsPanel wired — Options does nothing.");
@@ -225,6 +237,9 @@ public class PauseUIController : UIControllerBase, ISettingsControllerOwner
 
     public void Quit()
     {
+        if (_leaving)
+            return;
+
         if (GameManager.Instance != null)
             GameManager.Instance.Quit();
     }
