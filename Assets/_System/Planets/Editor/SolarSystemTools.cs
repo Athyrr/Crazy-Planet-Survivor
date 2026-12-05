@@ -365,6 +365,15 @@ public static class SolarSystemTools
             EditorUtility.SetDirty(view.CoronaMaterial);
             AssetDatabase.SaveAssetIfDirty(view.CoronaMaterial);
         }
+        // The Sun's edge in the quad's UV radius: the glow starts there.
+        float sunEdge = view.CoronaRadiusFactor > 0f ? 1f / view.CoronaRadiusFactor : 1f;
+        if (view.CoronaMaterial != null && view.CoronaMaterial.HasProperty("_SunEdge")
+            && !Mathf.Approximately(view.CoronaMaterial.GetFloat("_SunEdge"), sunEdge))
+        {
+            view.CoronaMaterial.SetFloat("_SunEdge", sunEdge);
+            EditorUtility.SetDirty(view.CoronaMaterial);
+            AssetDatabase.SaveAssetIfDirty(view.CoronaMaterial);
+        }
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         if (quad.GetComponent<FaceCamera>() == null)
