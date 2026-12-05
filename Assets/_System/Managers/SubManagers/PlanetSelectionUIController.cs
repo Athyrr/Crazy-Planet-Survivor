@@ -153,7 +153,7 @@ public class PlanetSelectionUIController : MonoBehaviour
             return;
 
         HoverPlanet(planet.Planet);
-        SelectPlanet(planet.Planet, planet.transform, planet.FocusOffset);
+        SelectPlanet(planet.Planet, planet.transform, planet.Planet.FocusOffset);
     }
 
     /// <summary>Confirm input: focus the hovered planet, or launch the run if it is already focused.</summary>
@@ -170,7 +170,7 @@ public class PlanetSelectionUIController : MonoBehaviour
 
         var planet = FindPlanet(_hoveredPlanet);
         if (planet != null)
-            SelectPlanet(planet.Planet, planet.transform, planet.FocusOffset);
+            SelectPlanet(planet.Planet, planet.transform, planet.Planet.FocusOffset);
     }
 
     public void ExplorePlanet()
