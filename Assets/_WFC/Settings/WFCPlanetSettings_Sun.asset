@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 466734ce3c2af1c46a03a66aa54c3052, type: 3}
+  m_Name: WFCPlanetSettings_Sun
+  m_EditorClassIdentifier: Assembly-CSharp-Editor::Editor.WFCPlanetSettingsSO
+  Planet: {fileID: 11400000, guid: ff546e250636dc94aa7c176990027a47, type: 2}
+  OutputName: Sun
+  Theme: {fileID: 11400000, guid: df9d4564f332a354085d831a1bece450, type: 2}
+  Density: 4
+  Seed: 67
+  FallbackRadius: 100
+  DisableRoots: []
+  Sea: 1
+  LavaHazards: 0
+  RimColor: {r: 1.6, g: 1.1, b: 0.5, a: 1}
+  AtmoColor: {r: 1.6, g: 0.9, b: 0.3, a: 1}
+  SunsetColor: {r: 1.6, g: 0.7, b: 0.2, a: 1}
+  LowTint: {r: 1, g: 0.85, b: 0.6, a: 1}
+  ShadowTint: {r: 0.8, g: 0.4, b: 0.15, a: 1}
+  HazeColor: {r: 1, g: 0.8, b: 0.4, a: 0.35}
+  AtmoScale: 1.12
+  Clouds: 0
+  CloudScale: 1.055

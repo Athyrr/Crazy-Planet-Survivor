@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 466734ce3c2af1c46a03a66aa54c3052, type: 3}
+  m_Name: WFCPlanetSettings_Toxic
+  m_EditorClassIdentifier: Assembly-CSharp-Editor::Editor.WFCPlanetSettingsSO
+  Planet: {fileID: 11400000, guid: 03f2cd111774a214db56ac74863e43b5, type: 2}
+  OutputName: Toxic
+  Theme: {fileID: 11400000, guid: bdbc4bd8e5cbcef4f93ad2e02b09d909, type: 2}
+  Density: 4
+  Seed: 67
+  FallbackRadius: 100
+  DisableRoots: []
+  Sea: 1
+  LavaHazards: 0
+  RimColor: {r: 0.6, g: 1.4, b: 0.3, a: 1}
+  AtmoColor: {r: 0.45, g: 1.2, b: 0.25, a: 1}
+  SunsetColor: {r: 0.9, g: 1.2, b: 0.2, a: 1}
+  LowTint: {r: 0.55, g: 0.7, b: 0.45, a: 1}
+  ShadowTint: {r: 0.2, g: 0.35, b: 0.15, a: 1}
+  HazeColor: {r: 0.4, g: 0.8, b: 0.3, a: 0.35}
+  AtmoScale: 1.12
+  Clouds: 0
+  CloudScale: 1.055
