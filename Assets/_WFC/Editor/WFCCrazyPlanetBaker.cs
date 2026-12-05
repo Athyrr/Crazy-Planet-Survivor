@@ -14,7 +14,7 @@ using WFCContent.World;
 namespace Editor
 {
     // remplace les planetes Earth et Volcanus de Crazy Planet par des planetes WFC: genere la planete (memes reglages que la
-    // SampleScene du projet WFC), la fige en meshes et construit les prefabs de jeu et du lobby, puis les pose dans les scenes.
+    // SampleScene du projet WFC), la fige en meshes et construit le prefab de jeu et le visuel, puis pose la planete dans sa scene ; un corps sans scene (decor, Soleil) ne recoit que son visuel (BakeVisualOnly).
     //  - sol (stamps) et mer/lave (niveau 0) separes, decoupes en morceaux pour le frustum culling (une entite par morceau)
     //  - distance au rivage cuite dans l'uv1 de la mer (ecume, eau peu profonde, croute de lave)
     //  - materials propres (WFC/Planet Land, Water, Lava, Atmosphere), crees une fois puis gardes (retouches conservees)
@@ -35,7 +35,6 @@ namespace Editor
                 .ToList();
 
         private const string OutputRoot = "Assets/_Prefabs/Planets";
-        private const string SelectionPrefab = "Assets/_Prefabs/UI/Lobby/PF_UI_PlanetSelection.prefab";
         private const string PlanetMaterialPath = "Assets/_WFC/WFCContent/SG_VertexColor.shadergraph";
         private const string DefaultStampPath = "Assets/_WFC/WFCContent/Mesh/UnityHugeSheetAsMyAss.prefab";
         private const string LavaHazardPrefab = "Assets/_Prefabs/World/PF_HazardZone_Lava.prefab";
@@ -72,20 +71,6 @@ namespace Editor
             }
         }
 
-        // lobby seul, avec les visuels deja cuits (sans regenerer ni toucher aux scenes)
-        public static void SwapLobbyBatch()
-        {
-            Report.Clear();
-            foreach (var job in LoadSettings())
-            {
-                var visual = AssetDatabase.LoadAssetAtPath<GameObject>($"{Folder(job)}/PF_WFC_Planet_{job.OutputName}_Visual.prefab");
-                if (visual != null)
-                    SwapLobbyVisual(job, visual);
-            }
-            AssetDatabase.SaveAssets();
-            Debug.Log("[WFCBaker] DONE\n" + string.Join("\n", Report));
-        }
-
         public static void BakeAll()
         {
             Report.Clear();
@@ -107,10 +92,21 @@ namespace Editor
 
         public static void Bake(WFCPlanetSettingsSO job)
         {
-            if (job.Planet == null || string.IsNullOrEmpty(job.ScenePath))
+            if (job.Planet == null)
             {
-                Report.Add($"[{job.name}] no Planet or no valid Planet.Scene: skipped");
-                Debug.LogError($"[WFCBaker] {job.name}: Planet or Planet.Scene is missing, planet not baked.", job);
+                Report.Add($"[{job.name}] no Planet: skipped");
+                Debug.LogError($"[WFCBaker] {job.name}: Planet is missing, nothing baked.", job);
+                return;
+            }
+            if (job.VisualOnly)
+            {
+                BakeVisualOnly(job);
+                return;
+            }
+            if (string.IsNullOrEmpty(job.ScenePath))
+            {
+                Report.Add($"[{job.name}] no valid Planet.Scene: skipped");
+                Debug.LogError($"[WFCBaker] {job.name}: Planet.Scene is missing, planet not baked.", job);
                 return;
             }
             string folder = Folder(job);
@@ -142,8 +138,8 @@ namespace Editor
             var landChunks = Chunk(baked.Land, dirs, $"WFC_{job.OutputName}_Land");
             var seaChunks = Chunk(baked.Sea, dirs, $"WFC_{job.OutputName}_Sea");
             var lobby = Combine(new[] { baked.Land, baked.Sea }, $"WFC_{job.OutputName}_Lobby");
-            var sphere = BuildSphere(48, 24);
-            SaveChunks($"{folder}/M_WFC_{job.OutputName}_Chunks.asset", landChunks.Concat(seaChunks).Append(sphere).ToList());
+            var sphere = SaveMesh(BuildSphere(48, 24), $"{folder}/M_WFC_{job.OutputName}_Sphere.asset");
+            SaveChunks($"{folder}/M_WFC_{job.OutputName}_Chunks.asset", landChunks.Concat(seaChunks).ToList());
             lobby = SaveMesh(lobby, $"{folder}/M_WFC_{job.OutputName}_Render.asset");
             var collider = SaveMesh(baked.Collider, $"{folder}/M_WFC_{job.OutputName}_Collider.asset");
             baked.Collider = collider;
@@ -188,10 +184,65 @@ namespace Editor
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
 
-            // 4) copy the planet visual into its PlanetSO, then the lobby visual into the instance that selects it
+            // 4) copy the planet visual into its PlanetSO (baked at the run radius: native radius = run radius)
             job.Planet.VisualPrefab = visual;
+            job.Planet.VisualNativeRadius = targetRadius;
             EditorUtility.SetDirty(job.Planet);
-            SwapLobbyVisual(job, visual);
+        }
+
+        // visual only: a body without run scene (scenery planet, Sun). Generation, shore and prefab happen in a temporary
+        // additive scene closed without saving: no open scene is modified or saved; only the written assets are saved
+        public static void BakeVisualOnly(WFCPlanetSettingsSO job)
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                Report.Add($"[{job.OutputName}] visual only refused in Play mode");
+                Debug.LogError($"[WFCBaker] {job.OutputName}: exit Play mode before baking.", job);
+                return;
+            }
+            string folder = Folder(job);
+            float targetRadius = job.Planet.Radius > 0f ? job.Planet.Radius : job.FallbackRadius;
+            Report.Add($"[{job.OutputName}] visual only, radius {targetRadius:0.##}");
+
+            Scene previous = SceneManager.GetActiveScene();
+            Scene temp = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            GameObject visual = null;
+            try
+            {
+                SceneManager.SetActiveScene(temp);
+                var baked = Generate(job, targetRadius / GenerationRadius, newScene: false);
+                ComputeShore(baked.Sea, baked.LandGround, out var covered);
+                var seaVerts = baked.Sea.vertices;
+                SeaRadius = seaVerts.Length > 0 ? seaVerts.Average(v => v.magnitude) : 0f;
+
+                if (!AssetDatabase.IsValidFolder(folder))
+                    AssetDatabase.CreateFolder(OutputRoot, "WFC_" + job.OutputName);
+                var materials = EnsureMaterials(job, folder, targetRadius);
+                var lobby = SaveMesh(Combine(new[] { baked.Land, baked.Sea }, $"WFC_{job.OutputName}_Lobby"),
+                                     $"{folder}/M_WFC_{job.OutputName}_Render.asset");
+                var sphere = SaveMesh(BuildSphere(48, 24), $"{folder}/M_WFC_{job.OutputName}_Sphere.asset");
+                visual = BuildVisualPrefab(job, lobby, sphere, materials, $"{folder}/PF_WFC_Planet_{job.OutputName}_Visual.prefab");
+                Report.Add($"[{job.OutputName}] theme {Path.GetFileNameWithoutExtension(job.ThemePath)} density {job.Density} seed {job.Seed}: " +
+                           $"{Tris(lobby)} tris ({covered * 100f / Mathf.Max(1, baked.Sea.vertexCount):0}% of the sea under land)");
+                foreach (Object asset in new Object[] { lobby, sphere, materials.Land, materials.Sea, materials.Atmo, materials.Clouds })
+                    if (asset != null)
+                        AssetDatabase.SaveAssetIfDirty(asset);
+                foreach (Mesh mesh in new[] { baked.Land, baked.LandGround, baked.Sea, baked.Collider })
+                    if (mesh != null)
+                        Object.DestroyImmediate(mesh);
+            }
+            finally
+            {
+                if (previous.IsValid())
+                    SceneManager.SetActiveScene(previous);
+                EditorSceneManager.CloseScene(temp, true);
+            }
+            if (visual == null)
+                return;
+            job.Planet.VisualPrefab = visual;
+            job.Planet.VisualNativeRadius = targetRadius;
+            EditorUtility.SetDirty(job.Planet);
+            AssetDatabase.SaveAssetIfDirty(job.Planet);
         }
 
         private static int Tris(Mesh m) => Enumerable.Range(0, m.subMeshCount).Sum(s => (int)m.GetIndexCount(s)) / 3;
@@ -218,9 +269,9 @@ namespace Editor
             public Mesh Collider;   // sol + niveau 0
         }
 
-        private static Baked Generate(WFCPlanetSettingsSO job, float scale)
+        private static Baked Generate(WFCPlanetSettingsSO job, float scale, bool newScene = true)
         {
-            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            if (newScene) EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             // singleton du solveur: present dans la scene (sinon il est cree avec DontDestroyOnLoad, interdit hors Play)
             new GameObject("WFC Manager").AddComponent<WaveFunctionCollapseManager>();
 
@@ -984,76 +1035,6 @@ namespace Editor
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             ps.Play();
-        }
-
-
-        // ---------------------------------------------------------------- lobby
-
-        private static void SwapLobbyVisual(WFCPlanetSettingsSO job, GameObject visual)
-        {
-            var contents = PrefabUtility.LoadPrefabContents(SelectionPrefab);
-            try
-            {
-                var owners = job.Planet == null ? new List<PlanetComponent>()
-                    : contents.GetComponentsInChildren<PlanetComponent>(true).Where(p => p.Planet == job.Planet).ToList();
-                if (owners.Count != 1)
-                {
-                    Report.Add($"[{job.OutputName}] lobby: {owners.Count} PlanetComponent select " +
-                               $"{(job.Planet != null ? job.Planet.name : "no planet")} in PF_UI_PlanetSelection (expected 1), untouched");
-                    return;
-                }
-                var target = owners[0].transform;
-                const string childName = "WFC Visual";
-                var previous = target.Find(childName);
-                if (previous != null) Object.DestroyImmediate(previous.gameObject);
-
-                var oldRenderers = target.GetComponentsInChildren<Renderer>(true);
-                Bounds? oldBounds = null;
-                foreach (var r in oldRenderers)
-                {
-                    var mf = r.GetComponent<MeshFilter>();
-                    if (r is not MeshRenderer || mf == null || mf.sharedMesh == null) continue;
-                    var b = WorldBounds(mf);
-                    if (oldBounds == null) oldBounds = b;
-                    else { var ob = oldBounds.Value; ob.Encapsulate(b); oldBounds = ob; }
-                }
-
-                var inst = (GameObject)PrefabUtility.InstantiatePrefab(visual, target);
-                inst.name = childName;
-                foreach (var t in inst.GetComponentsInChildren<Transform>(true))
-                    t.gameObject.layer = target.gameObject.layer;
-                var mesh = inst.GetComponent<MeshFilter>().sharedMesh;
-                inst.transform.localRotation = Quaternion.identity;
-                inst.transform.localScale = Vector3.one;
-                if (oldBounds != null)
-                {
-                    float wanted = oldBounds.Value.extents.magnitude;
-                    float current = Vector3.Scale(mesh.bounds.extents, inst.transform.lossyScale).magnitude;
-                    if (current > 1e-5f) inst.transform.localScale = Vector3.one * (wanted / current);
-                    inst.transform.position = oldBounds.Value.center;
-                }
-                foreach (var r in oldRenderers)
-                    r.enabled = false;
-                PrefabUtility.SaveAsPrefabAsset(contents, SelectionPrefab);
-                Report.Add($"[{job.OutputName}] lobby: '{target.name}' now shows the WFC planet ({oldRenderers.Length} old renderers disabled)");
-            }
-            finally
-            {
-                PrefabUtility.UnloadPrefabContents(contents);
-            }
-        }
-
-        private static Bounds WorldBounds(MeshFilter mf)
-        {
-            var mb = mf.sharedMesh.bounds;
-            var m = mf.transform.localToWorldMatrix;
-            var b = new Bounds(m.MultiplyPoint3x4(mb.center), Vector3.zero);
-            for (int i = 0; i < 8; i++)
-            {
-                var corner = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
-                b.Encapsulate(m.MultiplyPoint3x4(corner));
-            }
-            return b;
         }
     }
 }
