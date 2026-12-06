@@ -13,7 +13,7 @@ Shader "CrazyPlanet/SolarSystem/AtmosphereShell"
         _Ambient        ("Night Side",       Range(0, 1))  = 0.3
         _NightColor     ("Night Color (per body, property block)", Color) = (0.35, 0.6, 1, 1)
         _DiskHaze       ("Haze Over Disk",   Range(0, 1))  = 0.15
-        _EdgeSoftness   ("Outer Edge Softness", Range(0, 4)) = 2
+        _EdgeSoftness   ("Outer Edge Softness", Range(0.01, 4)) = 2
     }
 
     SubShader
@@ -94,7 +94,7 @@ Shader "CrazyPlanet/SolarSystem/AtmosphereShell"
                 float disk = lerp(_DiskHaze, 1.0, smoothstep(planetRadius * 0.8, planetRadius, impact));
                 // Extra fade toward the shell radius so the glow dies out softly instead of stopping on the mesh edge.
                 float edge = saturate(1.0 - height / thickness);
-                edge = pow(edge, _EdgeSoftness);
+                edge = pow(edge, max(_EdgeSoftness, 0.01));
                 float optical = _Density * chord * exp(-height / (thickness * _Falloff)) * disk * edge;
                 float alpha = saturate(1.0 - exp(-optical));
 
@@ -105,7 +105,9 @@ Shader "CrazyPlanet/SolarSystem/AtmosphereShell"
                 // The hue shifts from the night color to the day color; same color on both = one color dimmed at night.
                 half3 hue = lerp(_NightColor.rgb, _Color.rgb, day);
                 half3 color = hue * light;
-                return half4(color * alpha, alpha * _Color.a);
+                // Color alpha scales the whole shell (glow and background dimming alike).
+                alpha *= _Color.a;
+                return half4(color * alpha, alpha);
             }
             ENDHLSL
         }
