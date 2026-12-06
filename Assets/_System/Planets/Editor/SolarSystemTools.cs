@@ -237,11 +237,12 @@ public static class SolarSystemTools
                 t.localScale = Vector3.one * (body.Radius / body.VisualNativeRadius);
                 t.SetSiblingIndex(sibling++);
                 SetLayerRecursively(t, 0);
+                // Atmosphere before selection: the shell carries OutlineIgnore before the outline bakes its meshes.
+                ApplyAtmosphere(copy.gameObject, body, view, report);
                 ApplySelection(copy.gameObject, IsPlayable(body, database) ? (PlanetSO)body : null, body, view,
                                refreshOutlines || created);
                 ApplySunLight(copy.gameObject, body == system.Sun, view, sunRange);
                 ApplyCorona(copy.gameObject, body == system.Sun, body, view, report);
-                ApplyAtmosphere(copy.gameObject, body, view, report);
             }
             ApplyOrbits(root, view, system, report);
             PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
@@ -415,6 +416,9 @@ public static class SolarSystemTools
         renderer.sharedMaterial = view.AtmosphereMaterial;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         renderer.receiveShadows = false;
+        // The copy's selection Outline must not outline the shell (it would ring the atmosphere, not the planet).
+        if (shell.GetComponent<OutlineIgnore>() == null)
+            shell.AddComponent<OutlineIgnore>();
         var atmosphere = shell.GetComponent<AtmosphereShell>();
         if (atmosphere == null)
             atmosphere = shell.AddComponent<AtmosphereShell>();
