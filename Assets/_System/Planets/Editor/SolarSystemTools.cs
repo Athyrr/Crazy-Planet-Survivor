@@ -419,6 +419,7 @@ public static class SolarSystemTools
         if (atmosphere == null)
             atmosphere = shell.AddComponent<AtmosphereShell>();
         atmosphere.Color = body.AtmosphereColor;
+        atmosphere.NightColor = body.AtmosphereNightColor;
         atmosphere.PlanetRatio = 1f / body.AtmosphereRadiusFactor;
         // The copy carries Radius / VisualNativeRadius and the sphere mesh has radius 0.5: a local scale of
         // 2 x factor x native radius gives a shell of factor x Radius in the plan.

@@ -11,6 +11,7 @@ Shader "CrazyPlanet/SolarSystem/AtmosphereShell"
         _Falloff        ("Height Falloff (fraction of shell)", Range(0.05, 1)) = 0.35
         _Intensity      ("Intensity",        Range(0, 4))  = 1.2
         _Ambient        ("Night Side",       Range(0, 1))  = 0.3
+        _NightColor     ("Night Color (per body, property block)", Color) = (0.35, 0.6, 1, 1)
         _DiskHaze       ("Haze Over Disk",   Range(0, 1))  = 0.15
         _EdgeSoftness   ("Outer Edge Softness", Range(0, 4)) = 2
     }
@@ -40,6 +41,7 @@ Shader "CrazyPlanet/SolarSystem/AtmosphereShell"
                 float _Falloff;
                 float _Intensity;
                 float _Ambient;
+                half4 _NightColor;
                 float _DiskHaze;
                 float _EdgeSoftness;
             CBUFFER_END
@@ -100,7 +102,9 @@ Shader "CrazyPlanet/SolarSystem/AtmosphereShell"
                 float day = saturate(dot(normalize(lowPoint), toSun) * 0.5 + 0.5);
                 float light = lerp(_Ambient, 1.0, day) * _Intensity;
 
-                half3 color = _Color.rgb * light;
+                // The hue shifts from the night color to the day color; same color on both = one color dimmed at night.
+                half3 hue = lerp(_NightColor.rgb, _Color.rgb, day);
+                half3 color = hue * light;
                 return half4(color * alpha, alpha * _Color.a);
             }
             ENDHLSL

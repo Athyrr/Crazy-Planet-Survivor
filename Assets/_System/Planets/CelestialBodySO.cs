@@ -34,6 +34,9 @@ public class CelestialBodySO : EntityDefinitionSO
     [Tooltip("Shell color; alpha scales its opacity. Alpha 0 = no atmosphere.")]
     public Color AtmosphereColor = new Color(0.35f, 0.6f, 1f, 0f);
 
+    [Tooltip("Shell hue on the night side (alpha unused); the same as AtmosphereColor for a single color.")]
+    public Color AtmosphereNightColor = new Color(0.35f, 0.6f, 1f, 1f);
+
     [Tooltip("Shell radius = this x Radius.")]
     [Min(1.01f)]
     public float AtmosphereRadiusFactor = 1.2f;

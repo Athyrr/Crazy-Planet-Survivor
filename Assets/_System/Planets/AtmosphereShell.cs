@@ -9,9 +9,12 @@ using UnityEngine;
 public class AtmosphereShell : MonoBehaviour
 {
     private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static readonly int NightColorId = Shader.PropertyToID("_NightColor");
     private static readonly int PlanetRatioId = Shader.PropertyToID("_PlanetRatio");
 
     public Color Color = new Color(0.35f, 0.6f, 1f, 1f);
+    [Tooltip("Hue on the night side; the same as Color for a single color.")]
+    public Color NightColor = new Color(0.35f, 0.6f, 1f, 1f);
     [Tooltip("Planet radius / shell radius.")]
     [Range(0.5f, 0.99f)] public float PlanetRatio = 0.833f;
 
@@ -29,6 +32,7 @@ public class AtmosphereShell : MonoBehaviour
         _block ??= new MaterialPropertyBlock();
         meshRenderer.GetPropertyBlock(_block);
         _block.SetColor(ColorId, Color);
+        _block.SetColor(NightColorId, NightColor);
         _block.SetFloat(PlanetRatioId, PlanetRatio);
         meshRenderer.SetPropertyBlock(_block);
     }
