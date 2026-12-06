@@ -287,6 +287,14 @@ public static class SolarSystemTools
             outline = go.AddComponent<Outline>();
             bakeOutline = true;
         }
+        // Only the root mesh is outlined: child shells (clouds, atmosphere) are larger than the planet and would ring
+        // them instead of hugging the planet (same rule as MeasureNativeRadius).
+        foreach (Renderer child in go.GetComponentsInChildren<Renderer>(true))
+            if (child.gameObject != go && child.GetComponent<OutlineIgnore>() == null)
+            {
+                child.gameObject.AddComponent<OutlineIgnore>();
+                bakeOutline = true;
+            }
         var so = new SerializedObject(outline);
         so.FindProperty("outlineMode").enumValueIndex = (int)view.OutlineMode;
         so.FindProperty("outlineColor").colorValue = view.OutlineColor;
